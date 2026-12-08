@@ -1,0 +1,51 @@
+{
+  "name": "cyber-dream-magpie",
+  "version": "0.1.0",
+  "description": "ELECTRIC SHEEP subconscious dream journal & ambient REM sleep plugin for magpie",
+  "type": "module",
+  "license": "MIT",
+  "main": "./src/index.ts",
+  "keywords": [
+    "magpie-plugin",
+    "magpie-page",
+    "cyber-dream",
+    "electric-sheep"
+  ],
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bunx tsc --noEmit",
+    "dev": "bun run src/dev.ts"
+  },
+  "magpie": {
+    "hooks": "./src/hooks.ts",
+    "page": {
+      "title": "Cyber Dream",
+      "titles": {
+        "zh": "赛博梦境",
+        "zh-TW": "賽博夢境",
+        "ja": "サイバードリーム"
+      },
+      "file": "page/index.html",
+      "icon": "page/icon.svg",
+      "service": {
+        "port": 3489,
+        "option": "port"
+      }
+    },
+    "permissions": [
+      "providers:list"
+    ],
+    "options": {
+      "port": 3489,
+      "gatewayUrl": "http://127.0.0.1:3425",
+      "autoDreamEnabled": true,
+      "autoUploadEnabled": false,
+      "minFragments": 5,
+      "idleMinutes": 15,
+      "minIntervalMinutes": 180,
+      "maxDreamsPerDay": 1,
+      "textModel": "",
+      "imageModel": ""
+    }
+  }
+}

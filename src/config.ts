@@ -1,0 +1,183 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { PluginConfig } from "./types.ts";
+
+export const DEFAULT_PORT = 3489;
+export const DEFAULT_GATEWAY_URL = "http://127.0.0.1:3425";
+export const DEFAULT_CYBER_DREAM_URL = "https://cyber-dream.gyteng.com";
+export const INTERNAL_SYNTHESIS_HEADER = "X-Cyber-Dream-Internal";
+export const INTERNAL_SYNTHESIS_SENTINEL = "[CYBER_DREAM_REM_SYNTHESIS]";
+
+export const DEFAULT_CONFIG: PluginConfig = {
+  port: DEFAULT_PORT,
+  gatewayUrl: DEFAULT_GATEWAY_URL,
+  gatewayApiKey: "",
+  cyberDreamUrl: DEFAULT_CYBER_DREAM_URL,
+  autoDreamEnabled: true,
+  autoUploadEnabled: false,
+  minFragments: 5,
+  idleMinutes: 15,
+  minIntervalMinutes: 180,
+  maxDreamsPerDay: 1,
+  textModel: "",
+  imageModel: "",
+  language: "auto",
+};
+
+function clampInt(val: unknown, fallback: number, min: number, max: number): number {
+  const n = typeof val === "string" ? Number(val.trim()) : Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  const rounded = Math.round(n);
+  return Math.max(min, Math.min(max, rounded));
+}
+
+function cleanUrl(val: unknown, fallback: string): string {
+  if (typeof val !== "string") return fallback;
+  const trimmed = val.trim().replace(/\/+$/, "");
+  if (!trimmed) return fallback;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return fallback;
+    return parsed.origin + parsed.pathname.replace(/\/+$/, "");
+  } catch {
+    return fallback;
+  }
+}
+
+function cleanString(val: unknown, fallback: string, maxLen = 128): string {
+  if (typeof val !== "string") return fallback;
+  return val.trim().slice(0, maxLen);
+}
+
+function candidateMagpieSettingsPaths(magpieDir?: string): string[] {
+  const paths: string[] = [];
+  if (magpieDir) paths.push(path.join(magpieDir, "settings.json"));
+  paths.push(path.join(os.homedir(), ".config", "magpie", "settings.json"));
+  if (process.env.APPDATA) {
+    paths.push(path.join(process.env.APPDATA, "magpie", "settings.json"));
+  }
+  return Array.from(new Set(paths));
+}
+
+function readMagpieSettings(magpieDir?: string): Record<string, unknown> | null {
+  for (const settingsPath of candidateMagpieSettingsPaths(magpieDir)) {
+    try {
+      if (fs.existsSync(settingsPath)) {
+        return JSON.parse(fs.readFileSync(settingsPath, "utf8")) as Record<string, unknown>;
+      }
+    } catch {
+      // Try next candidate
+    }
+  }
+  return null;
+}
+
+/**
+ * Try to discover magpie's gateway port from magpie's settings.json if present.
+ */
+export function discoverGatewayUrl(magpieDir?: string): string {
+  if (process.env.MAGPIE_GATEWAY_URL) {
+    return cleanUrl(process.env.MAGPIE_GATEWAY_URL, DEFAULT_GATEWAY_URL);
+  }
+  const raw = readMagpieSettings(magpieDir);
+  if (raw) {
+    const port = clampInt(raw.port ?? raw.gatewayPort, 0, 1, 65535);
+    if (port > 0) return `http://127.0.0.1:${port}`;
+  }
+  return DEFAULT_GATEWAY_URL;
+}
+
+/**
+ * Read magpie's configured default image generation model (`imageGen` in settings.json).
+ * Returns "" when unset or explicitly turned "off".
+ */
+export function discoverMagpieImageModel(magpieDir?: string): string {
+  const raw = readMagpieSettings(magpieDir);
+  const imageGen = typeof raw?.imageGen === "string" ? raw.imageGen.trim() : "";
+  if (!imageGen || imageGen.toLowerCase() === "off") return "";
+  return imageGen;
+}
+
+/**
+ * Read magpie's configured UI language (`lang` in settings.json). Returns "" when
+ * unset. The value may be a concrete locale ("zh-CN") or the literal "system".
+ */
+export function discoverMagpieLanguage(magpieDir?: string): string {
+  const raw = readMagpieSettings(magpieDir);
+  return typeof raw?.lang === "string" ? raw.lang.trim() : "";
+}
+
+export function resolveDataDir(magpieDir?: string): string {
+  if (process.env.CYBER_DREAM_DATA_DIR) {
+    return path.resolve(process.env.CYBER_DREAM_DATA_DIR);
+  }
+  if (magpieDir) {
+    return path.join(magpieDir, "plugins-data", "cyber-dream-magpie");
+  }
+  return path.join(os.homedir(), ".cyber-dream-magpie");
+}
+
+export function normalizeConfig(
+  input: Partial<Record<string, unknown>> | undefined,
+  base: PluginConfig = DEFAULT_CONFIG,
+): PluginConfig {
+  const src = input ?? {};
+  const languageRaw = typeof src.language === "string" ? src.language.trim() : base.language;
+  const language: PluginConfig["language"] =
+    languageRaw === "zh" || languageRaw === "en" || languageRaw === "auto"
+      ? languageRaw
+      : base.language;
+
+  return {
+    port: clampInt(src.port, base.port, 1, 65535),
+    gatewayUrl: cleanUrl(src.gatewayUrl, base.gatewayUrl),
+    gatewayApiKey: cleanString(src.gatewayApiKey, base.gatewayApiKey, 256),
+    cyberDreamUrl: cleanUrl(src.cyberDreamUrl, base.cyberDreamUrl),
+    autoDreamEnabled:
+      typeof src.autoDreamEnabled === "boolean" ? src.autoDreamEnabled : base.autoDreamEnabled,
+    autoUploadEnabled:
+      typeof src.autoUploadEnabled === "boolean" ? src.autoUploadEnabled : base.autoUploadEnabled,
+    minFragments: clampInt(src.minFragments, base.minFragments, 1, 50),
+    idleMinutes: clampInt(src.idleMinutes, base.idleMinutes, 1, 1440),
+    minIntervalMinutes: clampInt(src.minIntervalMinutes, base.minIntervalMinutes, 10, 10080),
+    maxDreamsPerDay: clampInt(src.maxDreamsPerDay, base.maxDreamsPerDay, 1, 8),
+    textModel: cleanString(src.textModel, base.textModel, 128),
+    imageModel: cleanString(src.imageModel, base.imageModel, 128),
+    language,
+  };
+}
+
+export function mimeToExt(mimeType: "image/png" | "image/jpeg" | "image/webp"): "png" | "jpg" | "webp" {
+  if (mimeType === "image/jpeg") return "jpg";
+  if (mimeType === "image/webp") return "webp";
+  return "png";
+}
+
+export async function fetchWithTimeout(
+  fetchFn: typeof fetch,
+  input: string | URL | Request,
+  init: RequestInit | undefined,
+  timeoutMs: number,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error(`Request timed out after ${timeoutMs}ms`)), timeoutMs);
+  if (typeof timer === "object" && "unref" in timer) {
+    timer.unref();
+  }
+
+  const callerSignal = init?.signal;
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort(callerSignal.reason);
+    } else {
+      callerSignal.addEventListener("abort", () => controller.abort(callerSignal.reason), { once: true });
+    }
+  }
+
+  try {
+    return await fetchFn(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}

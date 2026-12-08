@@ -1,0 +1,1177 @@
+import { DEFAULT_CYBER_DREAM_URL } from "../config.ts";
+import { UI_STRINGS, type UiLang } from "./i18n.ts";
+
+/**
+ * Escape a value that lands inside an HTML attribute in the template below.
+ * The client-side `escapeHtml` is only available inside the served page script.
+ */
+function escapeAttr(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+/**
+ * Self-contained Voight-Kampff Cyberpunk Dream Journal UI served by the local
+ * Bun service. Uses strictly relative `api/...` paths so it works identically
+ * on `127.0.0.1:<port>` (desktop) and `/_magpie/service/<token>/` (magpie web).
+ *
+ * All copy comes from `./i18n.ts`; the language is decided by the host (magpie's
+ * own language setting), so the page ships no language switch of its own.
+ *
+ * `archiveUrl` is the configured ELECTRIC SHEEP deployment (root = its home
+ * page); it powers the "leave the sidebar" links instead of a hard-coded host.
+ */
+export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_CYBER_DREAM_URL): string {
+  const t = UI_STRINGS[lang];
+  const homeUrl = escapeAttr(archiveUrl.replace(/\/+$/, "") || DEFAULT_CYBER_DREAM_URL);
+  return `<!doctype html>
+<html lang="${t.htmlLang}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ELECTRIC SHEEP // Cyber Dream</title>
+  <style>
+    :root {
+      --bg: #07090d;
+      --panel: #0e131b;
+      --panel-2: #141b26;
+      --line: rgba(148, 163, 184, 0.16);
+      --fg: #e2e8f0;
+      --muted: #8b9bb4;
+      --accent: #38f2a6;
+      --accent-soft: rgba(56, 242, 166, 0.14);
+      --amber: #f5a623;
+      --danger: #f87171;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    }
+    html[data-theme="light"] {
+      --bg: #f4f6f8;
+      --panel: #ffffff;
+      --panel-2: #eef2f6;
+      --line: rgba(15, 23, 42, 0.12);
+      --fg: #0f172a;
+      --muted: #526075;
+      --accent: #0f9d68;
+      --accent-soft: rgba(15, 157, 104, 0.12);
+      --amber: #b45309;
+      --danger: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    /* Reserve the vertical scrollbar track permanently, so a tab that grows
+       tall enough to scroll never steals width from the layout (no reflow,
+       no horizontal jiggle). The track is themed below so it stays discreet. */
+    html {
+      overflow-y: scroll;
+      overflow-x: hidden;
+      scrollbar-gutter: stable;
+      scrollbar-color: rgba(148, 163, 184, 0.34) transparent;
+      scrollbar-width: thin;
+    }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background-color: rgba(148, 163, 184, 0.34);
+      border-radius: 999px;
+      border: 2px solid transparent;
+      background-clip: padding-box;
+    }
+    ::-webkit-scrollbar-thumb:hover { background-color: rgba(148, 163, 184, 0.55); }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--sans);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 18px 20px 40px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+    }
+    .brand h1 {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 14px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+    .brand small {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .nav-sep {
+      width: 1px;
+      height: 18px;
+      background: var(--line);
+    }
+    /* Outbound links (ELECTRIC SHEEP homepage): a way out of the sidebar, never
+       a view. Kept un-pilled and monospace so they never read as a 4th tab. */
+    .link-out {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--muted);
+      text-decoration: none;
+      padding: 6px 8px;
+      border-radius: 6px;
+      transition: color .15s, background .15s;
+    }
+    .link-out::after {
+      content: "↗";
+      margin-left: 4px;
+      opacity: 0.8;
+    }
+    .link-out:hover {
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+    a.btn,
+    .brand-link {
+      text-decoration: none;
+      color: inherit;
+    }
+    .brand-link:hover h1 {
+      color: var(--accent);
+    }
+    /* Narrow sidebar: the tabs take the first row, so the divider would dangle
+       at the end of it. Drop it and right-align the exit link instead. */
+    @media (max-width: 430px) {
+      .nav-sep { display: none; }
+      .nav .link-out { margin-left: auto; }
+    }
+    button, input, select {
+      font: inherit;
+      color: inherit;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      cursor: pointer;
+      transition: border-color .15s, background .15s;
+    }
+    .btn:hover:not(:disabled) {
+      border-color: var(--accent);
+    }
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .btn-primary {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .btn-danger {
+      color: var(--danger);
+    }
+    .btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .telemetry {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .stat {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 10px 12px;
+    }
+    .stat-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+    .stat-val {
+      margin-top: 4px;
+      font-family: var(--mono);
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .toolbar-left, .toolbar-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .pager {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pager-bottom {
+      display: flex;
+      justify-content: center;
+      margin-top: 16px;
+    }
+    .page-label {
+      min-width: 58px;
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .banner {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      margin-bottom: 14px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .banner.error {
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+    .banner.ok {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .img-wrap {
+      position: relative;
+      aspect-ratio: 4 / 3;
+      background: #04060a;
+      overflow: hidden;
+    }
+    .img-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    /* Clicking the plate opens the public specimen page in a new tab. */
+    .img-link {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .img-link:hover img,
+    .img-link:focus-visible img {
+      filter: brightness(1.07);
+    }
+    .badge-row {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      right: 8px;
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      pointer-events: none;
+    }
+    .badge {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(7, 9, 13, 0.78);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(4px);
+    }
+    .badge.approved, .badge.featured { border-color: var(--accent); color: var(--accent); }
+    .badge.pending { border-color: var(--amber); color: var(--amber); }
+    .badge.failed { border-color: var(--danger); color: var(--danger); }
+    .card-body {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+    .monologue {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .trigger {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .meta {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    /* Journal cards carry only the date under the text. */
+    .card-date {
+      margin-top: auto;
+      padding-top: 6px;
+    }
+    .card-actions {
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    /* Empathy is an icon + counter, not a labelled button. */
+    .btn-empathy {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 40px;
+      justify-content: center;
+      padding-left: 10px;
+      padding-right: 10px;
+    }
+    .btn-empathy .heart {
+      font-size: 12px;
+      line-height: 1;
+      color: var(--muted);
+      opacity: 0.9;
+    }
+    /* Filled heart = you already gave this specimen empathy. */
+    .btn-empathy.is-voted {
+      border-color: rgba(248, 113, 113, 0.45);
+      cursor: default;
+    }
+    .btn-empathy.is-voted .heart {
+      color: var(--danger);
+      opacity: 1;
+    }
+    .btn-empathy .empathy-count {
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      color: var(--fg);
+      opacity: 0.85;
+    }
+    .card-actions .btn {
+      padding: 4px 9px;
+      font-size: 11px;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-top: 16px;
+    }
+    .panel h2 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      font-family: var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .frag-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 220px;
+      overflow: auto;
+    }
+    .frag-item {
+      padding: 7px 9px;
+      border-radius: 7px;
+      background: var(--panel-2);
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .frag-meta {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 5px;
+    }
+    .field label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .field input[type="text"],
+    .field input[type="number"],
+    .field input[type="password"],
+    .field select {
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--line);
+      background: var(--panel-2);
+    }
+    .toggle-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      cursor: pointer;
+    }
+    .toggle-row input {
+      margin-top: 3px;
+      accent-color: var(--accent);
+      width: 15px;
+      height: 15px;
+    }
+    .empty {
+      padding: 36px 18px;
+      text-align: center;
+      border: 1px dashed var(--line);
+      border-radius: 10px;
+      color: var(--muted);
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <span class="brand-dot" id="dot"></span>
+        <div>
+          <a class="brand-link" href="${homeUrl}" data-external="${homeUrl}" target="_blank" rel="noopener noreferrer">
+            <h1>ELECTRIC SHEEP // CYBER DREAM</h1>
+          </a>
+          <small id="subtitle">Ambient REM Subconscious Archive for magpie</small>
+        </div>
+      </div>
+      <div class="nav">
+        <div class="tabs">
+          <button class="btn active" data-tab="journal" id="tabJournal">${t.tabJournal}</button>
+          <button class="btn" data-tab="archive" id="tabArchive">${t.tabArchive}</button>
+          <button class="btn" data-tab="settings" id="tabSettings">${t.tabSettings}</button>
+        </div>
+        <span class="nav-sep" aria-hidden="true"></span>
+        <a class="link-out" id="linkHome" href="${homeUrl}" data-external="${homeUrl}" target="_blank" rel="noopener noreferrer">${t.linkHomepage}</a>
+      </div>
+    </header>
+
+    <div id="banner" class="banner" hidden></div>
+
+    <section id="view-journal">
+      <div class="telemetry">
+        <div class="stat">
+          <div class="stat-label" id="lblState">REM STATUS</div>
+          <div class="stat-val" id="valState">STANDBY</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label" id="lblFragments">MEMORY TRACES</div>
+          <div class="stat-val" id="valFragments">0 / 4</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label" id="lblToday">TODAY DREAMS</div>
+          <div class="stat-val" id="valToday">0 / 1</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label" id="lblUploadMode">ARCHIVE SYNC</div>
+          <div class="stat-val" id="valUploadMode">MANUAL</div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <button class="btn btn-primary" id="btnDreamNow">${t.btnDreamNow}</button>
+          <button class="btn" id="btnRefresh">${t.btnRefresh}</button>
+        </div>
+        <div class="toolbar-right">
+          <span class="meta" id="nextHint"></span>
+        </div>
+      </div>
+
+      <div id="dreamGrid" class="grid"></div>
+      <div id="dreamEmpty" class="empty" hidden>
+        ${t.dreamEmpty}
+      </div>
+
+      <div class="panel">
+        <div class="toolbar" style="margin-bottom:8px;">
+          <h2 style="margin:0;" id="lblBufferTitle">${t.bufferTitle}</h2>
+          <button class="btn" id="btnClearFragments">${t.btnClearFragments}</button>
+        </div>
+        <ul id="fragList" class="frag-list"></ul>
+        <div id="fragEmpty" class="meta" hidden>${t.fragEmpty}</div>
+      </div>
+    </section>
+
+    <section id="view-archive" hidden>
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <button class="btn active" data-filter="latest">${t.filterLatest}</button>
+          <button class="btn" data-filter="featured">${t.filterFeatured}</button>
+          <button class="btn" data-filter="empathy">${t.filterEmpathy}</button>
+        </div>
+        <div class="toolbar-right">
+          <div class="pager">
+            <button class="btn" id="btnGalleryPrev" disabled>${t.prevPage}</button>
+            <span class="page-label" id="galleryPageLabel">1 / 1</span>
+            <button class="btn" id="btnGalleryNext" disabled>${t.nextPage}</button>
+          </div>
+          <button class="btn" id="btnReloadGallery">${t.reloadGallery}</button>
+          <a class="link-out" id="linkArchiveSite" href="${homeUrl}" data-external="${homeUrl}" target="_blank" rel="noopener noreferrer">${t.linkArchiveOpen}</a>
+        </div>
+      </div>
+      <div id="galleryGrid" class="grid"></div>
+      <div id="galleryEmpty" class="empty" hidden>${t.galleryEmpty}</div>
+      <div class="pager pager-bottom" id="galleryPagerBottom" hidden>
+        <button class="btn" id="btnGalleryPrevBottom" disabled>${t.prevPage}</button>
+        <span class="page-label" id="galleryPageLabelBottom">1 / 1</span>
+        <button class="btn" id="btnGalleryNextBottom" disabled>${t.nextPage}</button>
+      </div>
+    </section>
+
+    <section id="view-settings" hidden>
+      <div class="panel" style="margin-top:0;">
+        <h2>REM SLEEP &amp; PRIVACY CONTROLS</h2>
+        <div class="form-grid" style="margin-bottom:14px;">
+          <label class="toggle-row">
+            <input type="checkbox" id="cfgAutoDream" />
+            <div>
+              <strong>${t.autoDreamTitle}</strong>
+              <div class="meta">${t.autoDreamDesc}</div>
+            </div>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="cfgAutoUpload" />
+            <div>
+              <strong>${t.autoUploadTitle}</strong>
+              <div class="meta">${t.autoUploadDesc}</div>
+            </div>
+          </label>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="cfgTextModel">${t.labelTextModel}</label>
+            <input type="text" id="cfgTextModel" list="textModelList" placeholder="${t.placeholderTextModel}" />
+            <datalist id="textModelList"></datalist>
+          </div>
+          <div class="field">
+            <label for="cfgImageModel">${t.labelImageModel}</label>
+            <input type="text" id="cfgImageModel" list="imageModelList" placeholder="${t.placeholderImageModel}" />
+            <datalist id="imageModelList"></datalist>
+          </div>
+          <div class="field">
+            <label for="cfgMinFragments">${t.labelMinFragments}</label>
+            <input type="number" id="cfgMinFragments" min="1" max="50" />
+          </div>
+          <div class="field">
+            <label for="cfgIdleMinutes">${t.labelIdleMinutes}</label>
+            <input type="number" id="cfgIdleMinutes" min="1" max="1440" />
+          </div>
+          <div class="field">
+            <label for="cfgMaxPerDay">${t.labelMaxPerDay}</label>
+            <input type="number" id="cfgMaxPerDay" min="1" max="8" />
+          </div>
+        </div>
+
+        <div class="toolbar" style="margin-top:16px;margin-bottom:0;">
+          <button class="btn btn-primary" id="btnSaveConfig">${t.btnSaveConfig}</button>
+          <button class="btn" id="btnRefreshModels">${t.btnRefreshModels}</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      const params = new URLSearchParams(location.search);
+      if (params.get("dark") === "0") {
+        document.documentElement.dataset.theme = "light";
+      }
+
+      // Resolved server-side from magpie's language setting; the page has no
+      // picker of its own.
+      const I18N = ${JSON.stringify(t)};
+
+      const $ = (id) => document.getElementById(id);
+      let currentTab = "journal";
+      let galleryFilter = "latest";
+      let galleryPage = 1;
+      let galleryTotalPages = 1;
+      let galleryRequestSeq = 0;
+      let galleryLoading = false;
+      let cachedConfig = null;
+
+      // The public list API has no per-visitor "voted" flag, so this browser
+      // remembers which specimens it already gave empathy to.
+      const EMPATHY_STORAGE_KEY = "cyber-dream.empathy.v1";
+      let votedCodes = new Set();
+      try {
+        const stored = JSON.parse(localStorage.getItem(EMPATHY_STORAGE_KEY) || "[]");
+        if (Array.isArray(stored)) {
+          votedCodes = new Set(stored.filter((c) => typeof c === "string"));
+        }
+      } catch {
+        votedCodes = new Set();
+      }
+      function rememberVote(code) {
+        votedCodes.add(code);
+        try {
+          localStorage.setItem(EMPATHY_STORAGE_KEY, JSON.stringify([...votedCodes]));
+        } catch {
+          // Private mode / storage disabled: the UI still updates for this session
+        }
+      }
+
+      function showBanner(msg, type = "") {
+        const el = $("banner");
+        if (!msg) {
+          el.hidden = true;
+          return;
+        }
+        el.hidden = false;
+        el.className = "banner" + (type ? " " + type : "");
+        el.textContent = msg;
+      }
+
+      async function api(path, init) {
+        const res = await fetch(path, init);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || ("HTTP " + res.status));
+        }
+        return data;
+      }
+
+      // The service emits UTC ISO strings; everything on screen must be the
+      // host's local clock, otherwise "next REM window" reads hours off.
+      function formatLocalStamp(iso) {
+        const d = new Date(iso || "");
+        if (!Number.isFinite(d.getTime())) return "";
+        try {
+          return d.toLocaleString(undefined, {
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+            timeZoneName: "short",
+          });
+        } catch {
+          return String(iso).slice(0, 16).replace("T", " ");
+        }
+      }
+
+      function formatLocalClock(iso) {
+        const d = new Date(iso || "");
+        if (!Number.isFinite(d.getTime())) return "";
+        try {
+          return d.toLocaleTimeString(undefined, {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hour12: false,
+          });
+        } catch {
+          return String(iso).slice(11, 19);
+        }
+      }
+
+      function escapeHtml(s) {
+        return String(s ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function renderDreams(dreams) {
+        const grid = $("dreamGrid");
+        const empty = $("dreamEmpty");
+        if (!dreams || dreams.length === 0) {
+          grid.innerHTML = "";
+          empty.hidden = false;
+          return;
+        }
+        empty.hidden = true;
+        grid.innerHTML = dreams.map((d) => {
+          const stateClass = d.uploadState || "local";
+          const errNote = d.uploadError
+            ? \`<div class="meta" style="color:var(--danger);">\${escapeHtml(d.uploadError)}</div>\`
+            : "";
+          const imgTag =
+            '<img src="api/images/' + encodeURIComponent(d.id) + '" alt="Dream ' + escapeHtml(d.id) + '" loading="lazy" />';
+          // Uploaded dreams open their public specimen page; local-only ones are not links.
+          const media = d.specimenUrl
+            ? '<a class="img-link" href="' + escapeHtml(d.specimenUrl) + '" data-external="' + escapeHtml(d.specimenUrl) + '" target="_blank" rel="noopener">' + imgTag + '</a>'
+            : imgTag;
+          const canUpload = !d.specimenUrl && (stateClass === "local" || stateClass === "failed");
+          const actions = canUpload
+            ? \`<div class="card-actions" style="margin-top:4px;"><button class="btn" data-upload="\${escapeHtml(d.id)}">\${escapeHtml(I18N.btnUpload)}</button></div>\`
+            : "";
+          return \`
+            <article class="card">
+              <div class="img-wrap">
+                \${media}
+                <div class="badge-row">
+                  <span class="badge \${escapeHtml(stateClass)}">\${escapeHtml(stateClass.toUpperCase())}</span>
+                </div>
+              </div>
+              <div class="card-body">
+                <p class="monologue">“\${escapeHtml(d.dreamMonologue)}”</p>
+                <p class="trigger">\${escapeHtml(d.triggerFragment)}</p>
+                \${errNote}
+                <div class="meta card-date">
+                  <span>\${escapeHtml(formatLocalStamp(d.createdAt))}</span>
+                </div>
+                \${actions}
+              </div>
+            </article>
+          \`;
+        }).join("");
+      }
+
+      function renderFragments(frags) {
+        const list = $("fragList");
+        const empty = $("fragEmpty");
+        if (!frags || frags.length === 0) {
+          list.innerHTML = "";
+          empty.hidden = false;
+          return;
+        }
+        empty.hidden = true;
+        list.innerHTML = frags.slice().reverse().map((f) => \`
+          <li class="frag-item">
+            <span class="frag-meta">\${escapeHtml(formatLocalClock(f.timestamp))} · \${escapeHtml(f.agent)} · \${escapeHtml(f.model)}\${f.cwdHint ? " · " + escapeHtml(f.cwdHint) : ""}</span>
+            <span>\${escapeHtml(f.summary)}</span>
+          </li>
+        \`).join("");
+      }
+
+      function populateConfig(cfg, magpieDefaults) {
+        cachedConfig = cfg;
+        $("cfgAutoDream").checked = Boolean(cfg.autoDreamEnabled);
+        $("cfgAutoUpload").checked = Boolean(cfg.autoUploadEnabled);
+        $("cfgTextModel").value = cfg.textModel || "";
+        $("cfgImageModel").value = cfg.imageModel || "";
+        const defImg = magpieDefaults && magpieDefaults.imageModel ? magpieDefaults.imageModel : "";
+        $("cfgImageModel").placeholder = defImg
+          ? (I18N.modelFollowing + defImg)
+          : I18N.modelBlankFollow;
+        $("cfgMinFragments").value = cfg.minFragments;
+        $("cfgIdleMinutes").value = cfg.idleMinutes;
+        $("cfgMaxPerDay").value = cfg.maxDreamsPerDay;
+      }
+
+      async function loadState() {
+        try {
+          const data = await api("api/state");
+          const st = data.status;
+          const cfg = data.config;
+          populateConfig(cfg, data.magpieDefaults);
+          $("valState").textContent = st.synthesizing ? "DREAMING…" : (cfg.autoDreamEnabled ? "REM ARMED" : "MANUAL");
+          $("valFragments").textContent = \`\${st.fragmentCount} / \${cfg.minFragments}\`;
+          $("valToday").textContent = \`\${st.todayDreamCount} / \${cfg.maxDreamsPerDay}\`;
+          $("valUploadMode").textContent = cfg.autoUploadEnabled ? "AUTO UPLOAD" : "LOCAL FIRST";
+          $("btnDreamNow").disabled = Boolean(st.synthesizing);
+          $("nextHint").textContent = st.nextEligibleAt
+            ? (I18N.nextHintPrefix + formatLocalStamp(st.nextEligibleAt))
+            : "";
+          if (st.lastError) {
+            showBanner(st.lastError, "error");
+          } else if ($("banner").classList.contains("error")) {
+            showBanner("");
+          }
+          renderDreams(data.dreams);
+          renderFragments(data.fragments);
+        } catch (err) {
+          showBanner(I18N.msgStateFail + err.message, "error");
+        }
+      }
+
+      async function loadModels() {
+        try {
+          const data = await api("api/models");
+          const models = data.models || [];
+          const textModels = models.filter((m) => m.kind !== "image");
+          const imageModels = models.filter((m) => m.kind === "image");
+          $("textModelList").innerHTML = (textModels.length > 0 ? textModels : models)
+            .map((m) => \`<option value="\${escapeHtml(m.id)}"></option>\`)
+            .join("");
+          $("imageModelList").innerHTML = (imageModels.length > 0 ? imageModels : models)
+            .map((m) => \`<option value="\${escapeHtml(m.id)}"></option>\`)
+            .join("");
+          showBanner(I18N.modelsDetected.replace("{n}", String(models.length)), "ok");
+        } catch (err) {
+          showBanner(I18N.msgModelsFail + err.message, "error");
+        }
+      }
+
+      function updateGalleryPager() {
+        const total = Math.max(1, galleryTotalPages);
+        const text = galleryLoading
+          ? (galleryPage + " / " + total + " · " + I18N.pageLoading)
+          : (galleryPage + " / " + total);
+        const disablePrev = galleryLoading || galleryPage <= 1;
+        const disableNext = galleryLoading || galleryPage >= total;
+
+        const label = $("galleryPageLabel");
+        const prev = $("btnGalleryPrev");
+        const next = $("btnGalleryNext");
+        if (label) label.textContent = text;
+        if (prev) prev.disabled = disablePrev;
+        if (next) next.disabled = disableNext;
+
+        const bottomWrap = $("galleryPagerBottom");
+        const labelB = $("galleryPageLabelBottom");
+        const prevB = $("btnGalleryPrevBottom");
+        const nextB = $("btnGalleryNextBottom");
+        if (bottomWrap) bottomWrap.hidden = total <= 1 && !galleryLoading;
+        if (labelB) labelB.textContent = text;
+        if (prevB) prevB.disabled = disablePrev;
+        if (nextB) nextB.disabled = disableNext;
+      }
+
+      async function loadGallery(page) {
+        const target = Math.max(1, Math.round(Number(page) || galleryPage));
+        const previousPage = galleryPage;
+        const seq = ++galleryRequestSeq;
+        galleryLoading = true;
+        updateGalleryPager();
+        const grid = $("galleryGrid");
+        const empty = $("galleryEmpty");
+        // Keep the current page visible while the next one loads, so a slow
+        // upstream never collapses the layout or blanks the grid mid-fetch.
+        empty.hidden = true;
+        try {
+          const data = await api(
+            "api/gallery?filter=" + encodeURIComponent(galleryFilter) + "&limit=12&page=" + target,
+          );
+          if (seq !== galleryRequestSeq) return;
+          const items = data.dreams || [];
+          galleryPage = Number(data.page) || target;
+          galleryTotalPages = Math.max(1, Number(data.totalPages) || 1);
+          galleryLoading = false;
+          updateGalleryPager();
+          if (items.length === 0) {
+            grid.innerHTML = "";
+            empty.hidden = false;
+            return;
+          }
+          grid.innerHTML = items.map((s) => {
+            const thumbSrc = s.thumbnail_url
+              ? "api/gallery-image?url=" + encodeURIComponent(s.thumbnail_url)
+              : "";
+            const fullSrc = s.image_url
+              ? "api/gallery-image?url=" + encodeURIComponent(s.image_url)
+              : "";
+            const imgSrc = thumbSrc || fullSrc;
+            const code = s.specimen_code || "";
+            const empathyCount = Number(s.empathy_count || 0);
+            const voted = votedCodes.has(code);
+            const heart = voted ? "♥" : "♡";
+            const detailUrl = s.detail_url || "";
+            const imgTag =
+              '<img src="' + imgSrc + '" data-fallback="' + escapeHtml(fullSrc) + '" alt="' + escapeHtml(code) + '" loading="lazy" />';
+            // The plate links to its public specimen page, e.g. /specimen/33edba3d
+            const media = detailUrl
+              ? '<a class="img-link" href="' + escapeHtml(detailUrl) + '" data-external="' + escapeHtml(detailUrl) + '" target="_blank" rel="noopener">' + imgTag + '</a>'
+              : imgTag;
+            return \`
+              <article class="card">
+                <div class="img-wrap">
+                  \${media}
+                  <div class="badge-row">
+                    <span class="badge">\${escapeHtml(code)}</span>
+                  </div>
+                </div>
+                <div class="card-body">
+                  <p class="monologue">“\${escapeHtml(s.dream_monologue)}”</p>
+                  <p class="trigger">\${escapeHtml(s.trigger_fragment)}</p>
+                  <div class="card-actions">
+                    <button class="btn btn-empathy\${voted ? ' is-voted' : ''}" data-empathy="\${escapeHtml(code)}" title="${t.empathyLabel}" aria-label="${t.empathyLabel}"\${voted ? ' disabled' : ''}><span class="heart" aria-hidden="true">\${heart}</span>\${empathyCount > 0 ? '<span class="empathy-count">' + empathyCount + '</span>' : ''}</button>
+                  </div>
+                </div>
+              </article>
+            \`;
+          }).join("");
+          grid.querySelectorAll("img[data-fallback]").forEach((img) => {
+            img.addEventListener("error", () => {
+              const fb = img.dataset.fallback;
+              if (fb && img.getAttribute("src") !== fb) {
+                img.removeAttribute("data-fallback");
+                img.src = fb;
+              }
+            });
+          });
+          // Switching pages should start at the top of the new page,
+          // otherwise the grid looks unchanged while you're staring at mid-page.
+          if (previousPage !== galleryPage) {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }
+        } catch (err) {
+          if (seq !== galleryRequestSeq) return;
+          galleryLoading = false;
+          updateGalleryPager();
+          showBanner(I18N.msgGalleryFail + err.message, "error");
+        }
+      }
+
+      // Tab switching
+      document.querySelectorAll("[data-tab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          currentTab = btn.dataset.tab;
+          document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+          $("view-journal").hidden = currentTab !== "journal";
+          $("view-archive").hidden = currentTab !== "archive";
+          $("view-settings").hidden = currentTab !== "settings";
+          if (currentTab === "archive") loadGallery();
+          if (currentTab === "settings") loadModels();
+        });
+      });
+
+      // Trigger REM sleep now
+      $("btnDreamNow").addEventListener("click", async () => {
+        $("btnDreamNow").disabled = true;
+        showBanner(I18N.msgDreaming, "ok");
+        try {
+          await api("api/dream", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+          showBanner(I18N.msgDreamDone, "ok");
+          await loadState();
+        } catch (err) {
+          await loadState();
+          showBanner(I18N.msgDreamFail + err.message, "error");
+          $("btnDreamNow").disabled = false;
+        }
+      });
+
+      $("btnRefresh").addEventListener("click", () => loadState());
+      $("btnReloadGallery").addEventListener("click", () => loadGallery(galleryPage));
+      $("btnGalleryPrev").addEventListener("click", () => loadGallery(galleryPage - 1));
+      $("btnGalleryNext").addEventListener("click", () => loadGallery(galleryPage + 1));
+      $("btnGalleryPrevBottom").addEventListener("click", () => loadGallery(galleryPage - 1));
+      $("btnGalleryNextBottom").addEventListener("click", () => loadGallery(galleryPage + 1));
+      $("btnRefreshModels").addEventListener("click", () => loadModels());
+
+      $("btnClearFragments").addEventListener("click", async () => {
+        await api("api/fragments", { method: "DELETE" });
+        showBanner(I18N.msgBufferCleared, "ok");
+        await loadState();
+      });
+
+      // Empathy renders as heart + count only; a zero count shows the heart alone.
+      function markEmpathyVoted(btn) {
+        btn.classList.add("is-voted");
+        btn.disabled = true;
+        const heart = btn.querySelector(".heart");
+        if (heart) heart.textContent = "♥";
+      }
+
+      function setEmpathyCount(btn, rawCount) {
+        const count = Number(rawCount) || 0;
+        let span = btn.querySelector(".empathy-count");
+        if (count > 0) {
+          if (!span) {
+            span = document.createElement("span");
+            span.className = "empathy-count";
+            btn.appendChild(span);
+          }
+          span.textContent = String(count);
+        } else if (span) {
+          span.remove();
+        }
+        btn.setAttribute("aria-label", I18N.empathyLabel + (count > 0 ? " " + count : ""));
+      }
+
+      // The sidebar is a sandboxed iframe without allow-popups, so a plain
+      // target="_blank" is blocked on desktop. On remote magpie web, try
+      // opening in the client browser first before falling back to host open.
+      document.addEventListener("click", async (ev) => {
+        const link = ev.target.closest("[data-external]");
+        if (!link) return;
+        const targetUrl = link.dataset.external;
+        if (!targetUrl) return;
+        const isLoopback =
+          location.hostname === "127.0.0.1" ||
+          location.hostname === "localhost" ||
+          location.hostname === "";
+        if (!isLoopback) {
+          const opened = window.open(targetUrl, "_blank", "noopener,noreferrer");
+          if (opened) {
+            ev.preventDefault();
+            return;
+          }
+        }
+        ev.preventDefault();
+        try {
+          await api("api/open-external", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ url: targetUrl }),
+          });
+        } catch (err) {
+          showBanner(I18N.msgOpenFail + err.message, "error");
+        }
+      });
+
+      $("dreamGrid").addEventListener("click", async (ev) => {
+        const uploadBtn = ev.target.closest("[data-upload]");
+        if (!uploadBtn) return;
+        const id = uploadBtn.dataset.upload;
+        if (!id) return;
+        uploadBtn.disabled = true;
+        showBanner(I18N.msgUploading, "ok");
+        try {
+          const res = await api("api/dreams/" + encodeURIComponent(id) + "/upload", { method: "POST" });
+          const code = res.dream && res.dream.specimenCode ? res.dream.specimenCode : id;
+          showBanner(I18N.msgUploadOk + code, "ok");
+          await loadState();
+        } catch (err) {
+          showBanner(I18N.msgUploadFail + err.message, "error");
+          uploadBtn.disabled = false;
+          await loadState();
+        }
+      });
+
+      // Gallery filter & empathy vote
+      document.querySelectorAll("[data-filter]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          galleryFilter = btn.dataset.filter;
+          galleryPage = 1;
+          document.querySelectorAll("[data-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+          loadGallery(1);
+        });
+      });
+
+      $("galleryGrid").addEventListener("click", async (ev) => {
+        const empBtn = ev.target.closest("[data-empathy]");
+        if (!empBtn) return;
+        const code = empBtn.dataset.empathy;
+        empBtn.disabled = true;
+        try {
+          const res = await api("api/gallery/" + encodeURIComponent(code) + "/empathy", { method: "POST" });
+          if (typeof res.empathyCount === "number") {
+            setEmpathyCount(empBtn, res.empathyCount);
+          }
+          rememberVote(code);
+          markEmpathyVoted(empBtn);
+        } catch (err) {
+          showBanner(I18N.msgEmpathyFail + err.message, "error");
+          empBtn.disabled = false;
+        }
+      });
+
+      // Save settings
+      $("btnSaveConfig").addEventListener("click", async () => {
+        try {
+          const payload = {
+            autoDreamEnabled: $("cfgAutoDream").checked,
+            autoUploadEnabled: $("cfgAutoUpload").checked,
+            textModel: $("cfgTextModel").value,
+            imageModel: $("cfgImageModel").value,
+            minFragments: Number($("cfgMinFragments").value),
+            idleMinutes: Number($("cfgIdleMinutes").value),
+            maxDreamsPerDay: Number($("cfgMaxPerDay").value),
+          };
+          await api("api/config", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          showBanner(I18N.msgConfigSaved, "ok");
+          await loadState();
+        } catch (err) {
+          showBanner(I18N.msgConfigFail + err.message, "error");
+        }
+      });
+
+      loadState();
+      setInterval(() => {
+        if (currentTab === "journal") loadState();
+      }, 15000);
+    })();
+  </script>
+</body>
+</html>`;
+}

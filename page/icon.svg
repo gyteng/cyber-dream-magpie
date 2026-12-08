@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Minimalist origami unicorn / electric sheep emblem -->
+  <path d="M4 18.5L7.5 11L12.5 9.5L17.5 4L15.5 10.5L19.5 12.5L16.5 14.5L17 18.5H13.5L12 15.5H8.5L7 18.5H4Z" />
+  <path d="M12.5 9.5L15.5 10.5" />
+  <circle cx="14.5" cy="11.5" r="0.6" fill="currentColor" stroke="none" />
+</svg>
