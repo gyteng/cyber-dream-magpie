@@ -17,6 +17,7 @@
     "dev": "bun run src/dev.ts"
   },
   "magpie": {
+    "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjJEM0VFIiBzdHJva2Utd2lkdGg9IjEuNyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48IS0tIE1pbmltYWxpc3Qgb3JpZ2FtaSB1bmljb3JuIC8gZWxlY3RyaWMgc2hlZXAgZW1ibGVtIC0tPjxwYXRoIGQ9Ik00IDE4LjVMNy41IDExTDEyLjUgOS41TDE3LjUgNEwxNS41IDEwLjVMMTkuNSAxMi41TDE2LjUgMTQuNUwxNyAxOC41SDEzLjVMMTIgMTUuNUg4LjVMNyAxOC41SDRaIiAvPjxwYXRoIGQ9Ik0xMi41IDkuNUwxNS41IDEwLjUiIC8+PGNpcmNsZSBjeD0iMTQuNSIgY3k9IjExLjUiIHI9IjAuNiIgZmlsbD0iIzIyRDNFRSIgc3Ryb2tlPSJub25lIiAvPjwvc3ZnPg==",
     "hooks": "./src/hooks.ts",
     "page": {
       "title": "Cyber Dream",
