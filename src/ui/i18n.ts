@@ -8,7 +8,6 @@ export interface UiStrings {
   tabArchive: string;
   tabSettings: string;
   linkHomepage: string;
-  linkArchiveOpen: string;
 
   btnDreamNow: string;
   btnRefresh: string;
@@ -73,7 +72,6 @@ const ZH: UiStrings = {
   tabArchive: "梦境标本馆",
   tabSettings: "潜意识设置",
   linkHomepage: "主站首页",
-  linkArchiveOpen: "在官网打开",
 
   btnDreamNow: "✦ 立即入梦",
   btnRefresh: "↻ 刷新",
@@ -138,7 +136,6 @@ const EN: UiStrings = {
   tabArchive: "Specimen Archive",
   tabSettings: "Subconscious Settings",
   linkHomepage: "Homepage",
-  linkArchiveOpen: "Open on site",
 
   btnDreamNow: "✦ Enter REM Sleep",
   btnRefresh: "↻ Refresh",

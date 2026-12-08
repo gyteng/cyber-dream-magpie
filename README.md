@@ -12,7 +12,7 @@
   - **梦境日记（Journal）**：Voight-Kampff 复古胶片滤镜墙、原图下载、一键上传、查看已脱敏记忆缓冲区、「立即入梦」按钮。
   - **梦境标本馆（Specimen Archive）**：在侧边栏直接浏览 `cyber-dream` 最新/精选/高共鸣梦境并投 Empathy 票。
   - **潜意识设置（Settings）**：自选文本模型与生图模型、调节活跃度/空闲/每日上限阈值。
-  - **直达主站入口**：header 右侧（以及梦境标本馆工具栏）有通往 `cyberDreamUrl` 主站首页的外链，复用沙箱外链兜底逻辑交给系统浏览器打开。
+  - **直达主站入口**：header 右侧有通往 `cyberDreamUrl` 主站首页的外链，复用沙箱外链兜底逻辑交给系统浏览器打开。
   - 同时兼容桌面端 Wails 窗口（`frame-ancestors * wails:`）与 `magpie web` 远程反代。
 - **隐私优先设计**：
   - 钩子 `onRequest` 完全透传（返回 `undefined`），零改写、不拖慢主对话；`onResponse` 仅做 `<5ms` 的非阻塞脱敏采样（剥离代码段、API Key、JWT、邮箱、URL、IP、绝对路径）。

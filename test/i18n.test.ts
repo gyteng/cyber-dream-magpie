@@ -41,15 +41,13 @@ describe("sidebar UI i18n", () => {
 
   test("points the exit links at the configured archive, not a hard-coded host", () => {
     const zh = renderAppHtml("zh", "https://dreams.example.test/");
-    // Header entrance + archive-toolbar entrance, both as sandbox-safe
+    // Brand + header entrance, both as sandbox-safe
     // data-external links so the shared click handler can hand them to the OS.
-    expect(zh.match(/data-external="https:\/\/dreams\.example\.test"/g)?.length).toBe(3);
+    expect(zh.match(/data-external="https:\/\/dreams\.example\.test"/g)?.length).toBe(2);
     expect(zh).toContain(">主站首页</a>");
-    expect(zh).toContain(">在官网打开</a>");
 
     const en = renderAppHtml("en", "https://dreams.example.test");
     expect(en).toContain(">Homepage</a>");
-    expect(en).toContain(">Open on site</a>");
     // No trailing-slash duplication when the endpoint is configured with one.
     expect(en).not.toContain('data-external="https://dreams.example.test/"');
   });

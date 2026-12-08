@@ -598,7 +598,6 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
             <button class="btn" id="btnGalleryNext" disabled>${t.nextPage}</button>
           </div>
           <button class="btn" id="btnReloadGallery">${t.reloadGallery}</button>
-          <a class="link-out" id="linkArchiveSite" href="${homeUrl}" data-external="${homeUrl}" target="_blank" rel="noopener noreferrer">${t.linkArchiveOpen}</a>
         </div>
       </div>
       <div id="galleryGrid" class="grid"></div>
