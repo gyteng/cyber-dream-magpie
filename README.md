@@ -25,13 +25,13 @@
 
 ## 安装到 magpie
 
-从本地目录安装：
+从 GitHub 安装：
 
 ```bash
-magpie plugin add C:\Users\gyt\Code\cyber-dream-magpie
+magpie plugin add https://github.com/gyteng/cyber-dream-magpie
 ```
 
-或在 magpie 桌面端：**插件 → 从本地文件夹 / GitHub 添加**，开启后即可在左侧边栏看到 **赛博梦境（Cyber Dream）**。
+或在 magpie 桌面端：**插件 → 从 GitHub 添加**（填入 `https://github.com/gyteng/cyber-dream-magpie`），开启后即可在左侧边栏看到 **赛博梦境（Cyber Dream）**。
 
 ## 本地独立调试与测试
 
