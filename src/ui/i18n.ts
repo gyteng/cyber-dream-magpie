@@ -45,6 +45,8 @@ export interface UiStrings {
   labelImageModel: string;
   placeholderImageModel: string;
   labelMinFragments: string;
+  /** Live reminder of every gate, since one number alone never triggers a dream. */
+  gateHint: string;
   labelIdleMinutes: string;
   labelMaxPerDay: string;
   btnSaveConfig: string;
@@ -114,7 +116,9 @@ const ZH: UiStrings = {
   placeholderTextModel: "例如: gpt-4.1-mini / gemini-2.5-flash",
   labelImageModel: "生图模型（留空跟随 magpie 默认生图模型）",
   placeholderImageModel: "留空默认跟随 magpie 设置",
-  labelMinFragments: "触发所需最少记忆碎片数",
+  labelMinFragments: "触发所需最少采样次数（traces）",
+  gateHint:
+    "入梦条件（全部满足）：≥{traces} 次采样 · ≥{sessions} 个会话 · 缓冲区跨度 ≥{span} 分钟 · 空闲 ≥{idle} 分钟",
   labelIdleMinutes: "空闲等待时间（分钟）",
   labelMaxPerDay: "每日自动梦境上限",
   btnSaveConfig: "保存设置",
@@ -186,7 +190,9 @@ const EN: UiStrings = {
   placeholderTextModel: "e.g. gpt-4.1-mini / gemini-2.5-flash",
   labelImageModel: "Image model (blank = follow magpie's default image model)",
   placeholderImageModel: "Blank = follow magpie settings",
-  labelMinFragments: "Minimum memory traces before dreaming",
+  labelMinFragments: "Minimum sampled traces before dreaming",
+  gateHint:
+    "A dream needs all of: ≥{traces} sampled traces · ≥{sessions} conversations · ≥{span} min buffer span · ≥{idle} min idle",
   labelIdleMinutes: "Idle wait (minutes)",
   labelMaxPerDay: "Daily auto-dream cap",
   btnSaveConfig: "Save settings",

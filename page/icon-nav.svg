@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- ELECTRIC SHEEP unicorn, monochrome sidebar mark.
+       Same traced geometry as page/icon.svg, but as a single flat glyph with no
+       dark tile behind it, so it sits next to magpie's own line icons instead of
+       punching a black rounded square out of the sidebar.
+       Source for the PNG embedded in package.json -> magpie.icon. -->
+  <path fill="#7c828c" transform="translate(32 32) scale(1.12) translate(-32.35 -31.9)"
+        d="M13 9.3 L13.2 11 L24.1 23 L24 24 L14.5 34 L15.4 36 L17 36.9 L29 32.8 L30.8 33 L23.4 54 L24 54.5 L35 49.6 L51.7 40 L40.7 24 L30 13.7 L28.6 14 L28 19.4 Z" />
+</svg>

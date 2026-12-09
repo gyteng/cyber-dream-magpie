@@ -975,6 +975,7 @@ export function renderAppHtml(
           <button class="btn btn-primary" id="btnSaveConfig">${t.btnSaveConfig}</button>
           <button class="btn" id="btnRefreshModels">${t.btnRefreshModels}</button>
         </div>
+        <div class="meta" id="gateHint" style="margin-top:10px;"></div>
         <div class="field-error" id="settingsError" hidden></div>
       </div>
     </section>
@@ -1377,6 +1378,13 @@ export function renderAppHtml(
         $("cfgMinFragments").value = cfg.minFragments;
         $("cfgIdleMinutes").value = cfg.idleMinutes;
         $("cfgMaxPerDay").value = cfg.maxDreamsPerDay;
+        // The trace count on its own never starts a dream, so spell out every
+        // gate right under the inputs instead of leaving it to the docs.
+        $("gateHint").textContent = I18N.gateHint
+          .replace("{traces}", String(cfg.minFragments))
+          .replace("{sessions}", String(cfg.minSessions))
+          .replace("{span}", String(cfg.minSpanMinutes))
+          .replace("{idle}", String(cfg.idleMinutes));
       }
 
       async function loadState() {
