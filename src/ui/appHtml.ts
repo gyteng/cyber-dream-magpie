@@ -114,11 +114,12 @@ export function renderAppHtml(
       align-items: center;
       gap: 10px;
     }
-    /* Unicorn mark: the dream half of ELECTRIC SHEEP, in accent green with the
-       same faint bloom the old status dot had. Decoration only, never a button. */
+    /* The ELECTRIC SHEEP origami unicorn (same mark as the site favicon),
+       faceted in accent green with the faint bloom the old dot had. Decoration
+       only, never a button. */
     .brand-mark {
-      width: 20px;
-      height: 20px;
+      width: 21px;
+      height: 21px;
       flex: 0 0 auto;
       color: var(--accent);
       filter: drop-shadow(0 0 4px var(--accent));
@@ -582,8 +583,10 @@ export function renderAppHtml(
   <div class="wrap">
     <header>
       <div class="brand">
-        <svg class="brand-mark" id="dot" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
-          <path d="m22 5l-.89 1.34c.54.36.89.97.89 1.66v3.5l-1.5.5l-1.54-2.46c-.13-.21-.46-.12-.46.13v3.58c0 .98-.39 1.86-1 2.53V22H15v-5h-.25c-.21 0-.42-.03-.62-.06l-4.68-.78l-.88 1.96l.97 3.88H6.96l-.92-3.7c-.07-.27-.04-.56.07-.8l.89-2a3.32 3.32 0 0 1-1.5-2.69c-.04.15-.06.37-.03.69c.03.44.14 1.09.07 1.81c-.04.72-.36 1.46-.78 1.95c-.44.49-.91.83-1.41 1.09l-.7-.7c.19-.47.38-.89.42-1.28c.06-.37-.01-.67-.12-.94l-.53-1.13c-.21-.51-.47-1.25-.42-2.12c.03-.85.5-1.96 1.39-2.57c.9-.61 1.87-.7 2.66-.53c.5.1 1.01.34 1.45.68c.37-.17.8-.26 1.25-.26h5.75V9c0-2.21 1.79-4 4-4L22 2l-1 3z" />
+        <svg class="brand-mark" id="dot" viewBox="10 6 44 51" fill="currentColor" aria-hidden="true" focusable="false">
+          <path opacity=".55" d="M13 9.3 L13.2 11 L24.1 23 L24 24 L14.5 34 L15.4 36 L17 36.9 L29 32.8 L30.8 33 L23.4 54 L24 54.5 L35 49.6 L51.7 40 L40.7 24 L30 13.7 L28.6 14 L28 19.4 Z" />
+          <path opacity=".78" d="M14 10.6 L24.6 23 L24.5 24 L15.8 33 L15.2 34 L16 36.1 L33 31.5 L37 29.6 L37.9 30 L36 34.2 L35 34.6 L32 33.4 L31 34.1 L24 53.5 L34.9 49 L51.1 40 L40.1 24 L30 14.4 L29.2 15 L29.3 19 L28 20 Z" />
+          <path d="M17 12.9 L17 14 L25.5 23 L16 33.7 L15.9 35 L16.9 36 L37 29 L37 26 L34.8 21 L38.1 23 L30 14.9 L29.7 20 L28 21 Z M40 24.7 L38.7 30 L32 47.5 L29 40.1 L24.7 53 L36 48 L50.3 40 Z M26 19.9 L25 21 L26 22.5 L27.9 21 Z" />
         </svg>
         <div>
           <a class="brand-link" href="${homeUrl}" data-external="${homeUrl}" target="_blank" rel="noopener noreferrer">
