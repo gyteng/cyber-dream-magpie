@@ -1,3 +1,5 @@
+import pkg from "../package.json";
+
 import { discoverMagpieImageModel, fetchWithTimeout, INTERNAL_SYNTHESIS_HEADER } from "./config.ts";
 import { clampCodePoints } from "./privacy.ts";
 import { buildRemSynthesisMessages, detectLanguage, rollSubconsciousSeed } from "./prompts.ts";
@@ -28,10 +30,13 @@ const IMAGE_MODEL_HINTS = [
   "qwen-image",
 ];
 
+/** Every gateway request says who made it, straight from package.json's name and version. */
+const USER_AGENT = `${pkg.name}/${pkg.version}`;
+
 function gatewayHeaders(config: PluginConfig, contentType = "application/json"): Record<string, string> {
   const headers: Record<string, string> = {
     [INTERNAL_SYNTHESIS_HEADER]: "1",
-    "User-Agent": "cyber-dream-magpie/0.1.1",
+    "User-Agent": USER_AGENT,
   };
   if (contentType) headers["Content-Type"] = contentType;
   if (config.gatewayApiKey) {
