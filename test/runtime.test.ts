@@ -11,9 +11,11 @@ import {
 } from "../src/config.ts";
 import { renderAppHtml } from "../src/ui/appHtml.ts";
 import { parseDreamConceptJson, synthesizeDream } from "../src/dreamer.ts";
+import { buildRemSynthesisMessages, rollSubconsciousSeed, selectTraceLines } from "../src/prompts.ts";
 import { DreamRuntime } from "../src/scheduler.ts";
 import { createServiceHandler } from "../src/server.ts";
 import { DreamStore } from "../src/store.ts";
+import type { MemoryFragment } from "../src/types.ts";
 
 const FAKE_PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -114,12 +116,15 @@ describe("dreamer, scheduler & local HTTP service", () => {
     expect(result.dreamerClient).toBe("claude-code");
   });
 
-  test("scheduler triggers ambient REM dream only after minFragments and idleMinutes", async () => {
+  test("scheduler triggers ambient REM dream only after samples, sessions, span and idle", async () => {
     let clock = new Date("2026-12-08T10:00:00.000Z");
     const store = makeTempStore({
       autoDreamEnabled: true,
       autoUploadEnabled: false,
       minFragments: 2,
+      minSessions: 2,
+      minSpanMinutes: 0,
+      sessionGapMinutes: 30,
       idleMinutes: 15,
       maxDreamsPerDay: 1,
     });
@@ -139,15 +144,44 @@ describe("dreamer, scheduler & local HTTP service", () => {
       }),
     });
 
-    runtime.recordFragment({ agent: "codex", model: "claude-sonnet-4", summary: "First trace of debugging" });
+    // (a) Breadth floor: one conversation, however many samples, is never enough.
+    for (let i = 0; i < 4; i++) {
+      runtime.recordFragment({
+        agent: "codex",
+        model: "claude-sonnet-4",
+        summary: `Turn ${i} of the sqlite write lock hunt`,
+        queryFingerprint: `q${i}`,
+      });
+      clock = new Date(clock.getTime() + 60_000);
+    }
+    const oneSession = store.getFragments();
+    expect(oneSession.length).toBe(1);
+    expect(oneSession[0]?.samples).toBe(4);
+    expect(runtime.getStatus().sessionCount).toBe(1);
+    expect(runtime.getStatus().sampleCount).toBe(4);
     expect(runtime.shouldAutoDream().ready).toBe(false);
 
-    runtime.recordFragment({ agent: "codex", model: "claude-sonnet-4", summary: "Second trace of debugging" });
-    // Still not idle yet
+    // A second conversation (different agent) clears the breadth floor.
+    runtime.recordFragment({
+      agent: "claude-code",
+      model: "claude-sonnet-4",
+      summary: "Renamed the uploader retry helper",
+      queryFingerprint: "q-other",
+    });
+    expect(runtime.getStatus().sessionCount).toBe(2);
+    expect(runtime.getStatus().sampleCount).toBe(5);
+
+    // (b) Span is 0 here, so only the idle window is left: 10:04 + 15m.
+    const idleReadyAt = "2026-12-08T10:19:00.000Z";
+    const waitingOnIdle = runtime.shouldAutoDream();
+    expect(waitingOnIdle.ready).toBe(false);
+    expect(waitingOnIdle.nextEligibleAt).toBe(idleReadyAt);
+
+    clock = new Date("2026-12-08T10:18:00.000Z");
     expect(runtime.shouldAutoDream().ready).toBe(false);
 
-    // Advance clock past idleMinutes (15m)
-    clock = new Date("2026-12-08T10:16:00.000Z");
+    // (c) Both floors and the idle window cleared.
+    clock = new Date(idleReadyAt);
     expect(runtime.shouldAutoDream().ready).toBe(true);
 
     const dream = await runtime.tick();
@@ -156,6 +190,142 @@ describe("dreamer, scheduler & local HTTP service", () => {
     expect(store.getFragments().length).toBe(0);
     // Daily cap (1/day) now reached
     expect(runtime.shouldAutoDream().ready).toBe(false);
+  });
+
+  test("nextEligibleAt reflects the span gate even when the machine is already idle", () => {
+    let clock = new Date("2026-12-08T10:00:00.000Z");
+    const store = makeTempStore({
+      autoDreamEnabled: true,
+      minFragments: 2,
+      minSessions: 2,
+      minSpanMinutes: 60,
+      idleMinutes: 1,
+      maxDreamsPerDay: 1,
+    });
+    const runtime = new DreamRuntime(store, { now: () => clock });
+
+    runtime.recordFragment({ agent: "codex", model: "gpt-4o", summary: "First conversation about the sampler" });
+    clock = new Date("2026-12-08T10:05:00.000Z");
+    runtime.recordFragment({
+      agent: "claude-code",
+      model: "gpt-4o",
+      summary: "Second conversation about the prompt layering",
+    });
+
+    // Idle has long been satisfied, but the buffer is only five minutes wide.
+    clock = new Date("2026-12-08T10:30:00.000Z");
+    const spanBlocked = runtime.shouldAutoDream();
+    expect(spanBlocked.ready).toBe(false);
+    expect(spanBlocked.nextEligibleAt).toBe("2026-12-08T11:00:00.000Z");
+
+    clock = new Date("2026-12-08T11:00:00.000Z");
+    expect(runtime.shouldAutoDream().ready).toBe(true);
+  });
+
+  test("selectTraceLines layers the buffer so one conversation cannot crowd out breadth", () => {
+    let clock = new Date("2026-12-08T10:00:00.000Z");
+    const store = makeTempStore({ minFragments: 1, minSessions: 1, minSpanMinutes: 0 });
+
+    const turns = [
+      "Hunted the sqlite write lock through the scheduler",
+      "Widened the span gate for the offline case",
+      "Re-read the prompt header wording for the dreamer",
+      "Tightened the tamper check on the client token",
+      "Split the memory helpers out of the store",
+      "Renamed the sample counter on the status tile",
+      "Checked the corrupt state backup path",
+      "Reworked the delete route for fragments",
+      "Verified the locale reset for the daily cap",
+      "Drafted the release note for the new model",
+    ];
+    for (const [i, summary] of turns.entries()) {
+      store.recordFragment({
+        agent: "codex",
+        model: "gpt-4o",
+        summary,
+        queryFingerprint: `q${i}`,
+        timestamp: clock.toISOString(),
+      });
+      clock = new Date(clock.getTime() + 60_000);
+    }
+
+    // Ten gateway responses, one conversation, one headline + at most three deltas.
+    const buffer = store.getFragments();
+    expect(buffer.length).toBe(1);
+    expect(buffer[0]?.samples).toBe(10);
+    expect(buffer[0]?.deltas?.length).toBe(3);
+
+    const collapsed = selectTraceLines(buffer);
+    expect(collapsed.sessionCount).toBe(1);
+    expect(collapsed.sampleCount).toBe(10);
+    expect(collapsed.spanMinutes).toBe(9);
+    expect(collapsed.lines.length).toBeLessThanOrEqual(3);
+    expect(collapsed.lines[0]).toContain(turns[0]!);
+    expect(collapsed.lines.slice(1).every((line) => line.startsWith("  ↳ "))).toBe(true);
+
+    // Four later conversations keep their own headlines next to it.
+    const others = ["alpha", "beta", "gamma", "delta"];
+    for (const name of others) {
+      clock = new Date(clock.getTime() + 60_000);
+      store.recordFragment({
+        agent: "claude-code",
+        model: "gpt-4o",
+        cwdHint: `repo-${name}`,
+        summary: `Investigated the ${name} uploader regression end to end`,
+        queryFingerprint: `q-${name}`,
+        timestamp: clock.toISOString(),
+      });
+    }
+
+    const all = store.getFragments();
+    expect(all.length).toBe(5);
+    const selection = selectTraceLines(all);
+    expect(selection.sessionCount).toBe(5);
+    expect(selection.lines.length).toBe(3 + others.length);
+    for (const name of others) {
+      expect(selection.lines.some((line) => line.includes(`the ${name} uploader regression`))).toBe(true);
+    }
+
+    // Hard caps, in case a caller wants a tighter prompt.
+    expect(selectTraceLines(all, { maxLines: 4 }).lines.length).toBe(4);
+    expect(selectTraceLines(all, { maxSessions: 1 }).sessionCount).toBe(1);
+  });
+
+  test("buildRemSynthesisMessages reports the layered header and the de-duplication rule", () => {
+    const fragments: MemoryFragment[] = [
+      {
+        id: "a",
+        timestamp: "2026-12-08T10:00:00.000Z",
+        agent: "codex",
+        model: "gpt-4o",
+        summary: "Hunted the sqlite write lock through the scheduler",
+        sessionKey: "codex|gpt-4o|-|aaaa",
+        samples: 3,
+        deltas: ["Widened the span gate for the offline case"],
+        lastSeenAt: "2026-12-08T10:30:00.000Z",
+      },
+      {
+        id: "b",
+        timestamp: "2026-12-08T11:30:00.000Z",
+        agent: "claude-code",
+        model: "gpt-4o",
+        summary: "Layered the prompt builder per conversation",
+        sessionKey: "claude-code|gpt-4o|-|bbbb",
+      },
+    ];
+    const seed = rollSubconsciousSeed();
+    const messages = buildRemSynthesisMessages(fragments, seed, "en");
+    const user = messages.find((m) => m.role === "user")?.content ?? "";
+    const system = messages.find((m) => m.role === "system")?.content ?? "";
+
+    // (2 conversations, 4 samples over 90m)
+    expect(user).toMatch(/^Recent anonymized daytime memory traces \(2 conversations, 4 samples over 90m\):/);
+    expect(user).toContain("  ↳ Widened the span gate for the offline case");
+    expect(system).toContain("already de-duplicated per conversation");
+
+    // An empty buffer still gets its idle placeholder.
+    const idle = buildRemSynthesisMessages([], seed, "en").find((m) => m.role === "user")?.content ?? "";
+    expect(idle).toContain("idle-gateway");
   });
 
   test("a stuck PENDING badge is settled once the archive approves the specimen", async () => {
@@ -509,7 +679,14 @@ describe("dreamer, scheduler & local HTTP service", () => {
   });
 
   test("masks gatewayApiKey in /api/state, blocks foreign origins, and separates manual vs auto cap", async () => {
-    const store = makeTempStore({ gatewayApiKey: "secret-gateway-key", maxDreamsPerDay: 1, minFragments: 1, idleMinutes: 1 });
+    const store = makeTempStore({
+      gatewayApiKey: "secret-gateway-key",
+      maxDreamsPerDay: 1,
+      minFragments: 1,
+      minSessions: 1,
+      minSpanMinutes: 0,
+      idleMinutes: 1,
+    });
     let clock = new Date("2026-12-08T10:00:00.000Z");
     const runtime = new DreamRuntime(store, {
       now: () => clock,
@@ -604,7 +781,7 @@ describe("dreamer, scheduler & local HTTP service", () => {
     await runtime.triggerDream({ trigger: "manual" });
     runtime.recordFragment({ agent: "codex", model: "gpt-4o", summary: "More work after manual dream" });
     // Advance past idleMinutes from the last recorded activity so the idle gate opens
-    clock = new Date(Date.now() + 30 * 60_000);
+    clock = new Date(clock.getTime() + 30 * 60_000);
     expect(runtime.shouldAutoDream(clock).ready).toBe(true);
 
     // Journal HTML includes only the manual upload action button
@@ -635,6 +812,105 @@ describe("dreamer, scheduler & local HTTP service", () => {
       new Request(`http://127.0.0.1:3489/api/state?${CLIENT_TOKEN_PARAM}=${firstToken}`),
     );
     expect(res.status).toBe(200);
+  });
+
+  test("a legacy state.json still loads, and a matching sample folds into its last fragment", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cyber-dream-legacy-test-"));
+    tempDirs.push(dir);
+    fs.writeFileSync(
+      path.join(dir, "state.json"),
+      JSON.stringify({
+        config: {},
+        fragments: [
+          {
+            id: "old-1",
+            timestamp: "2026-12-08T10:00:00.000Z",
+            agent: "codex",
+            model: "gpt-4o",
+            summary: "Old trace with no session fields",
+            cwdHint: "cyber-dream",
+          },
+        ],
+        dreams: [],
+        dreamKey: null,
+        lastActivityAt: "2026-12-08T10:00:00.000Z",
+        lastDreamAt: null,
+      }),
+      "utf8",
+    );
+
+    const store = new DreamStore(dir);
+    // Nothing was invented for the old row, and the new knobs defaulted in.
+    expect(store.getFragments()[0]?.samples).toBeUndefined();
+    expect(store.getConfig().minSessions).toBe(2);
+    expect(store.getConfig().minSpanMinutes).toBe(60);
+    expect(store.getConfig().sessionGapMinutes).toBe(30);
+
+    const folded = store.recordFragment({
+      agent: "codex",
+      model: "gpt-4o",
+      summary: "Same conversation, next turn",
+      cwdHint: "cyber-dream",
+      queryFingerprint: "abc12345",
+      timestamp: "2026-12-08T10:20:00.000Z",
+    });
+    expect(store.getFragments().length).toBe(1);
+    expect(folded.samples).toBe(2);
+    expect(folded.summary).toBe("Old trace with no session fields");
+    expect(folded.deltas).toEqual(["Same conversation, next turn"]);
+    expect(folded.lastSeenAt).toBe("2026-12-08T10:20:00.000Z");
+
+    // More than `sessionGapMinutes` after the last sample: a new conversation.
+    store.recordFragment({
+      agent: "codex",
+      model: "gpt-4o",
+      summary: "Later in the day, same repo",
+      cwdHint: "cyber-dream",
+      queryFingerprint: "abc12345",
+      timestamp: "2026-12-08T11:00:00.000Z",
+    });
+    expect(store.getFragments().length).toBe(2);
+  });
+
+  test("a folded conversation keeps later replies as deltas even when the query never changes", () => {
+    const store = makeTempStore({ sessionGapMinutes: 30 });
+    const query = "Wire the new sampler into the hooks";
+
+    const first = store.recordFragment({
+      agent: "codex",
+      model: "gpt-4o",
+      summary: `${query} -> Read the existing hook wiring`,
+      queryFingerprint: "same-fingerprint",
+      timestamp: "2026-12-08T10:00:00.000Z",
+    });
+    // Tool-loop rounds that say nothing new must not spend a delta slot.
+    store.recordFragment({
+      agent: "codex",
+      model: "gpt-4o",
+      summary: `${query} -> Read the existing hook wiring`,
+      queryFingerprint: "same-fingerprint",
+      timestamp: "2026-12-08T10:00:30.000Z",
+    });
+    // A later round in the same turn is exactly where the work gets described:
+    // the query is unchanged, so a fingerprint-keyed gate would silently drop it.
+    const folded = store.recordFragment({
+      agent: "codex",
+      model: "gpt-4o",
+      summary: `${query} -> Folded the sampler into recordFragment`,
+      queryFingerprint: "same-fingerprint",
+      timestamp: "2026-12-08T10:01:00.000Z",
+    });
+
+    expect(store.getFragments().length).toBe(1);
+    expect(first.samples).toBe(1);
+    expect(folded.samples).toBe(3);
+    expect(folded.summary).toBe(`${query} -> Read the existing hook wiring`);
+    expect(folded.deltas).toEqual([`${query} -> Folded the sampler into recordFragment`]);
+
+    // The prompt shows the delta without repeating the headline's query.
+    const [headline, deltaLine] = selectTraceLines(store.getFragments()).lines;
+    expect(headline).toContain(query);
+    expect(deltaLine).toBe("  ↳ Folded the sampler into recordFragment");
   });
 
   test("backs up corrupt state.json instead of silently overwriting", () => {

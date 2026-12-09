@@ -13,13 +13,29 @@ export interface PluginConfig {
   cyberDreamUrl: string;
   autoDreamEnabled: boolean;
   autoUploadEnabled: boolean;
+  /** Substance floor: how many gateway responses (not fragments) must be buffered. */
   minFragments: number;
+  /** Breadth floor: how many distinct conversations the buffer must span. */
+  minSessions: number;
+  /** Breadth floor: how many minutes the buffer must span end to end. */
+  minSpanMinutes: number;
+  /** Samples from the same conversation further apart than this start a new one. */
+  sessionGapMinutes: number;
   idleMinutes: number;
   maxDreamsPerDay: number;
   textModel: string;
   imageModel: string;
 }
 
+/**
+ * One conversation's worth of memory. The first trace of a conversation is the
+ * headline `summary`; later turns fold into `samples` (the count) and `deltas`
+ * (up to three genuinely different traces), so a long agent tool loop stays one
+ * entry instead of filling the buffer.
+ *
+ * Every field added after the first release is optional: an old `state.json`
+ * still loads and simply behaves like a one-sample conversation.
+ */
 export interface MemoryFragment {
   id: string;
   timestamp: string;
@@ -27,6 +43,18 @@ export interface MemoryFragment {
   model: string;
   summary: string;
   cwdHint?: string;
+  /** Conversation identity, `${base}#${random suffix}`. */
+  sessionKey?: string;
+  /** `agent|model|cwd` base key, with no counter — the folding predicate. */
+  sessionBase?: string;
+  /** Last sample folded into this fragment. */
+  lastSeenAt?: string;
+  /** Gateway responses folded into this entry; absent means 1. */
+  samples?: number;
+  /** Up to 3 later distinct traces from the same conversation. */
+  deltas?: string[];
+  /** Fingerprint of the most recent request query, used to ignore tool loops. */
+  lastQueryFp?: string;
 }
 
 export type UploadState = "local" | "pending" | "approved" | "featured" | "failed";
@@ -68,6 +96,10 @@ export interface RuntimeStatus {
   lastDreamAt: string | null;
   todayDreamCount: number;
   fragmentCount: number;
+  /** Distinct conversations currently buffered. */
+  sessionCount: number;
+  /** Gateway responses folded into those conversations. */
+  sampleCount: number;
   dreamCount: number;
   nextEligibleAt: string | null;
   hasDreamKey: boolean;

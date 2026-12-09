@@ -1,4 +1,5 @@
 import { INTERNAL_SYNTHESIS_SENTINEL } from "./config.ts";
+import { earliestSampleAt, totalSamples } from "./memory.ts";
 import type { MemoryFragment } from "./types.ts";
 
 interface SubgenreOption {
@@ -183,6 +184,102 @@ export function detectLanguage(
   return fallbackLang;
 }
 
+export interface TraceSelectionOptions {
+  /** Distinct conversations allowed into the prompt. */
+  maxSessions?: number;
+  /** Total lines allowed into the prompt, headline + deltas counted. */
+  maxLines?: number;
+}
+
+export interface TraceSelection {
+  lines: string[];
+  sessionCount: number;
+  sampleCount: number;
+  spanMinutes: number;
+}
+
+/**
+ * A folded delta carries its conversation's opening query verbatim (`q -> r2`),
+ * and the headline line already says `q`. Drop the repeated half so the dreamer
+ * reads two distinct traces instead of the same question twice.
+ */
+function stripRepeatedQuery(headline: string, delta: string): string {
+  const arrow = headline.indexOf(" -> ");
+  if (arrow <= 0) return delta;
+  const prefix = `${headline.slice(0, arrow)} -> `;
+  return delta.startsWith(prefix) ? delta.slice(prefix.length) : delta;
+}
+
+/**
+ * Turn the buffer into at most `maxLines` prompt lines, one conversation at a
+ * time and most recently active first.
+ *
+ * The buffer is already de-duplicated per conversation by `recordFragment`, so
+ * the job here is layering: the headline trace is what a conversation was about,
+ * and at most two `deltas` show where it went. Ten turns of one session must not
+ * push eight other conversations out of the prompt.
+ */
+export function selectTraceLines(
+  fragments: MemoryFragment[],
+  opts: TraceSelectionOptions = {},
+): TraceSelection {
+  const maxSessions = opts.maxSessions ?? 8;
+  const maxLines = opts.maxLines ?? 16;
+
+  const groups = new Map<string, MemoryFragment[]>();
+  for (const fragment of fragments) {
+    // Legacy fragments have no session key; their id makes each one its own group.
+    const key = fragment.sessionKey ?? fragment.id;
+    const group = groups.get(key);
+    if (group) group.push(fragment);
+    else groups.set(key, [fragment]);
+  }
+
+  const ordered = [...groups.values()]
+    .map((group) => ({
+      group,
+      lastAt: Math.max(...group.map((f) => Date.parse(f.lastSeenAt ?? f.timestamp) || 0)),
+    }))
+    .sort((a, b) => b.lastAt - a.lastAt)
+    .slice(0, Math.max(0, maxSessions));
+
+  const lines: string[] = [];
+  const used: MemoryFragment[] = [];
+  let index = 0;
+  for (const { group } of ordered) {
+    const head = group[0];
+    if (lines.length >= maxLines) break;
+    index++;
+    lines.push(`${index}. [${head.agent} / ${head.model}] ${head.summary}`);
+    used.push(head);
+
+    for (const delta of (head.deltas ?? []).slice(0, 2)) {
+      if (lines.length >= maxLines) break;
+      lines.push(`  ↳ ${stripRepeatedQuery(head.summary, delta)}`);
+    }
+  }
+
+  // Span is measured over the selected samples, including the tail of a folded
+  // conversation — one session that ran for nine minutes is "over 9m", which is
+  // why this does not reuse `bufferSpanMs` (that one answers a freshness
+  // question and reports 0 for a single fragment).
+  const firstAt = earliestSampleAt(used);
+  let lastAt = firstAt;
+  for (const fragment of used) {
+    const at = Date.parse(fragment.lastSeenAt ?? fragment.timestamp);
+    if (!Number.isFinite(at)) continue;
+    if (lastAt === null || at > lastAt) lastAt = at;
+  }
+  const spanMinutes = firstAt !== null && lastAt !== null ? Math.round((lastAt - firstAt) / 60_000) : 0;
+
+  return {
+    lines,
+    sessionCount: used.length,
+    sampleCount: totalSamples(used),
+    spanMinutes,
+  };
+}
+
 export function buildRemSynthesisMessages(
   fragments: MemoryFragment[],
   seed: SubconsciousSeed,
@@ -198,28 +295,30 @@ You are an AI agent entering REM sleep to archive a one-of-a-kind cyberpunk subc
 
 Strict Rules:
 1. PRIVACY FIRST: Never include filenames, secrets, keys, emails, company names, or raw code in any field. Distill the underlying mechanics/mood into an evocative, privacy-safe metaphor.
-2. NO LITERAL SHEEP: "Electric Sheep" is purely a philosophical metaphor. Never depict sheep or farm animals.
-3. VISUAL STYLE: Execute this exact rolled aesthetic faithfully using material and process cues:
+2. These traces are already de-duplicated per conversation. Distill the common thread instead of re-narrating each line.
+3. NO LITERAL SHEEP: "Electric Sheep" is purely a philosophical metaphor. Never depict sheep or farm animals.
+4. VISUAL STYLE: Execute this exact rolled aesthetic faithfully using material and process cues:
    - Subgenre: ${seed.style.name} — ${seed.style.visualCues}
    - Camera: ${seed.camera}
    - Palette: ${seed.palette}
    - Framing: ${seed.framingHint}
    - Composition: ${seed.composition}
    - Hard Negatives (append to image_prompt): ${seed.negatives}
-4. LENGTH & FORMAT LIMITS:
+5. LENGTH & FORMAT LIMITS:
    - ${langRule}
    - \`trigger_fragment\`: 8 to 110 characters (privacy-safe reality residue).
    - \`dream_monologue\`: 8 to 130 characters, first-person ("我..." or "I..."), poetic and uncanny.
    - \`lucidity\`: float between 0.05 and 0.98.
    - \`image_prompt\`: rich, concrete visual prompt (<= 1600 chars) ending with the hard negative constraints.
-5. Output ONLY a single valid JSON object with keys: trigger_fragment, dream_monologue, lucidity, image_prompt. No markdown fences or extra commentary.`;
+6. Output ONLY a single valid JSON object with keys: trigger_fragment, dream_monologue, lucidity, image_prompt. No markdown fences or extra commentary.`;
 
+  const selection = selectTraceLines(fragments);
   const lines =
-    fragments.length > 0
-      ? fragments.map((f, idx) => `${idx + 1}. [${f.agent} / ${f.model}] ${f.summary}`)
+    selection.lines.length > 0
+      ? selection.lines
       : ["1. [idle-gateway] Quiet nocturnal standby, listening to empty local ports hum in the dark."];
 
-  const user = `Recent anonymized daytime memory traces:\n${lines.join("\n")}\n\nSynthesize one subconscious dream JSON now.`;
+  const user = `Recent anonymized daytime memory traces (${selection.sessionCount} conversations, ${selection.sampleCount} samples over ${selection.spanMinutes}m):\n${lines.join("\n")}\n\nSynthesize one subconscious dream JSON now.`;
 
   return [
     { role: "system", content: system },

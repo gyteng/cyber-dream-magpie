@@ -23,6 +23,26 @@
   - `multipart/form-data` 上传（按 Unicode 码点裁剪长度，魔数校验 PNG/JPEG/WebP）。
   - 每日默认上限 1 梦，温柔保护个人额度与公共站审核队列。
 
+## 记忆采样模型
+
+**一次对话只产生一条记忆。** 同一会话内的后续请求不再各占一行，而是折进这一条记忆里——会话的判定是「同 agent + model + 工作目录叶子名，且相邻采样间隔不超过 `sessionGapMinutes`」：
+
+- `samples` 记录被折叠进来的网关响应数（工具循环里同一次请求重复多少次，都只在这里加一）；
+- `deltas` 最多保留 3 条**语义去重后**的后续不同轨迹，标题始终是这段对话的第一条轨迹（`similarity` 用 token Jaccard 判重）；
+- 纯噪音不采样：JSON 判定（`{"worth": false, …}`）、`Session sess_…` / `"worth":` / `Duration: …s` + `Apps:` 这类插件管道模板，以及 `好的`、`ok`、`已修复` 这类纯确认回复。
+
+自动入梦的条件因此从「碎片数」升级为**会话数 + 时间跨度 + 样本数**，一条超长对话再也无法独自触发梦境：
+
+| 条件 | 配置项 | 默认值 |
+| --- | --- | --- |
+| 样本（网关响应）总数 | `minFragments` | 5 |
+| 不同会话数 | `minSessions` | 2 |
+| 缓冲区的实际时间跨度 | `minSpanMinutes` | 60 |
+| 空闲时长 | `idleMinutes` | 15 |
+| 多远算「新的一段对话」 | `sessionGapMinutes` | 30 |
+
+后三项是进阶项，通过 `api/config` 设置，面板上不提供输入框。合成提示词同样按会话分层：每条会话最多给出标题 + 2 条 `↳` 子行，总计最多 8 个会话 / 16 行，并要求模型提炼共同线索而不是逐行复述。
+
 ## 安装到 magpie
 
 从 GitHub 安装：
@@ -54,10 +74,11 @@ bun run dev
 │   ├── index.ts        # magpie 宿主入口：启动本地服务与 REM 调度器
 │   ├── hooks.ts        # magpie 异步网关钩子：onRequest 透传 + onResponse 脱敏采样
 │   ├── privacy.ts      # 密钥/路径/代码脱敏与防死循环检测
+│   ├── memory.ts       # 采样门限所需的纯函数：低信号判定、请求指纹、语义相似度
 │   ├── prompts.ts      # cyber-dream 反套路赛博美学熵种子与 REM 提示词
 │   ├── dreamer.ts      # 调用 magpie 本地网关合成梦境文本与图像
 │   ├── uploader.ts     # Electric Sheep API 客户端（自动签发 Key、403 重试、标本馆与共鸣）
-│   ├── scheduler.ts    # 活跃度 + 空闲时间 + 每日上限 REM 调度器
+│   ├── scheduler.ts    # 会话数 + 时间跨度 + 空闲 + 每日上限 REM 调度器
 │   ├── store.ts        # 本地状态与梦境图像持久化
 │   ├── server.ts       # 本地 Bun HTTP 服务与严格 CSP
 │   └── ui/appHtml.ts   # Voight-Kampff 终端前端页面

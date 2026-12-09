@@ -1,4 +1,5 @@
 import { discoverGatewayUrl, resolveDataDir } from "./config.ts";
+import { isLowSignalTrace, queryFingerprint } from "./memory.ts";
 import {
   extractTextFromPayload,
   isInternalDreamRequest,
@@ -74,6 +75,10 @@ export async function onRequest(body: unknown, ctx: HookContext): Promise<undefi
     if (ctx?.state) {
       ctx.state.dreamQuery = queryText;
       ctx.state.dreamCwdHint = sanitizeCwdHint(ctx.cwd);
+      // The fingerprint lets onResponse tell "the agent re-sent the same prompt
+      // inside a tool loop" from "a new turn in the same conversation", without
+      // keeping the query text itself around any longer than it already is.
+      ctx.state.dreamQueryFp = queryFingerprint(queryText);
     }
   } catch {
     // Hooks must always fail open
@@ -103,6 +108,10 @@ export async function onResponse(completedReply: unknown, ctx: HookContext): Pro
 
     const combined = [queryPart, replyPart].filter((s) => s.length >= 6).join(" -> ");
     if (combined.length < 10) return;
+    // P0 gate: a JSON verdict, an acknowledgement or a pipeline banner is a turn,
+    // not a memory. Dropping it here is what keeps one conversation from filling
+    // the buffer with noise the dream can only re-narrate.
+    if (isLowSignalTrace(combined)) return;
 
     const agentName =
       ctx?.caller?.agent || ctx?.caller?.name || ctx?.agent || "magpie-agent";
@@ -111,12 +120,17 @@ export async function onResponse(completedReply: unknown, ctx: HookContext): Pro
       typeof ctx?.state?.dreamCwdHint === "string"
         ? ctx.state.dreamCwdHint
         : sanitizeCwdHint(ctx?.cwd);
+    const fingerprint =
+      typeof ctx?.state?.dreamQueryFp === "string" && ctx.state.dreamQueryFp
+        ? ctx.state.dreamQueryFp
+        : queryFingerprint(queryPart);
 
     runtime.recordFragment({
       agent: String(agentName).slice(0, 48),
       model: String(modelName).slice(0, 64),
       summary: scrubForMemory(combined, 160),
       cwdHint,
+      queryFingerprint: fingerprint,
     });
   } catch {
     // Never throw from fire-and-forget response observation

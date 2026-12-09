@@ -43,6 +43,9 @@ export const DEFAULT_CONFIG: PluginConfig = {
   autoDreamEnabled: true,
   autoUploadEnabled: false,
   minFragments: 5,
+  minSessions: 2,
+  minSpanMinutes: 60,
+  sessionGapMinutes: 30,
   idleMinutes: 15,
   maxDreamsPerDay: 1,
   textModel: "",
@@ -158,6 +161,11 @@ export function normalizeConfig(
     autoUploadEnabled:
       typeof src.autoUploadEnabled === "boolean" ? src.autoUploadEnabled : base.autoUploadEnabled,
     minFragments: clampInt(src.minFragments, base.minFragments, 1, 50),
+    // Breadth knobs are advanced-only (set through `api/config`), but they still
+    // need the same clamps so a hand-edited state.json cannot wedge the trigger.
+    minSessions: clampInt(src.minSessions, base.minSessions, 1, 20),
+    minSpanMinutes: clampInt(src.minSpanMinutes, base.minSpanMinutes, 0, 1440),
+    sessionGapMinutes: clampInt(src.sessionGapMinutes, base.sessionGapMinutes, 1, 240),
     idleMinutes: clampInt(src.idleMinutes, base.idleMinutes, 1, 1440),
     maxDreamsPerDay: clampInt(src.maxDreamsPerDay, base.maxDreamsPerDay, 1, MAX_DREAMS_PER_DAY),
     textModel: cleanString(src.textModel, base.textModel, 128),

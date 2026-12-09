@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { DEFAULT_CONFIG, mimeToExt, normalizeConfig } from "./config.ts";
+import { similarity } from "./memory.ts";
 import type {
   DreamKeyRecord,
   ImageBytes,
@@ -23,6 +24,20 @@ interface PersistedState {
 const MAX_FRAGMENTS = 64;
 const MAX_DREAMS = 200;
 const CLIENT_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
+/** Later turns kept per conversation in `deltas`; the headline stays the first. */
+const MAX_DELTAS = 3;
+/** Above this Jaccard score a turn is a re-statement, not a new trace. */
+const DELTA_DUPLICATE_SIMILARITY = 0.6;
+
+/** One observed gateway response, ready to be folded into the buffer. */
+export interface FragmentSample {
+  agent: string;
+  model: string;
+  summary: string;
+  cwdHint?: string;
+  queryFingerprint: string;
+  timestamp: string;
+}
 
 function loadOrCreateClientToken(dataDir: string): string {
   const tokenPath = path.join(dataDir, "client-token");
@@ -159,23 +174,89 @@ export class DreamStore {
     return [...this.state.fragments];
   }
 
-  addFragment(input: Omit<MemoryFragment, "id" | "timestamp"> & { timestamp?: string }): MemoryFragment {
-    const now = input.timestamp ?? new Date().toISOString();
+  /**
+   * Fold one gateway response into the buffer.
+   *
+   * One conversation produces one fragment: while the new sample's conversation
+   * base and gap still match the last fragment, it bumps `samples` and (when the
+   * turn really differs) appends a `delta` instead of allocating a new entry. An
+   * agent tool loop re-sending the same query therefore costs one counter tick,
+   * not four fragments. The headline `summary` is never overwritten — the first
+   * trace of a conversation is what the conversation was about.
+   *
+   * Only the LAST fragment is considered, so this stays O(1) per response and
+   * interleaved conversations naturally start a new fragment when they alternate.
+   */
+  recordFragment(sample: FragmentSample): MemoryFragment {
+    const base = `${sample.agent}|${sample.model}|${sample.cwdHint ?? "-"}`;
+    const last = this.state.fragments[this.state.fragments.length - 1];
+    if (last && this.isSameConversation(last, base, sample)) {
+      return this.foldSample(last, sample);
+    }
+
     const fragment: MemoryFragment = {
       id: randomUUID(),
-      timestamp: now,
-      agent: input.agent,
-      model: input.model,
-      summary: input.summary,
-      ...(input.cwdHint ? { cwdHint: input.cwdHint } : {}),
+      timestamp: sample.timestamp,
+      agent: sample.agent,
+      model: sample.model,
+      summary: sample.summary,
+      ...(sample.cwdHint ? { cwdHint: sample.cwdHint } : {}),
+      sessionKey: `${base}#${randomUUID().slice(0, 8)}`,
+      sessionBase: base,
+      samples: 1,
+      deltas: [],
+      lastSeenAt: sample.timestamp,
+      ...(sample.queryFingerprint ? { lastQueryFp: sample.queryFingerprint } : {}),
     };
+
     this.state.fragments.push(fragment);
     if (this.state.fragments.length > MAX_FRAGMENTS) {
       this.state.fragments = this.state.fragments.slice(-MAX_FRAGMENTS);
     }
-    this.state.lastActivityAt = now;
+    this.state.lastActivityAt = sample.timestamp;
     this.save();
-    return fragment;
+    return { ...fragment, deltas: [] };
+  }
+
+  /** Same conversation = same base key and no longer than `sessionGapMinutes` apart. */
+  private isSameConversation(last: MemoryFragment, base: string, sample: FragmentSample): boolean {
+    const separatedBy = Date.parse(sample.timestamp) - Date.parse(last.lastSeenAt ?? last.timestamp);
+    if (!Number.isFinite(separatedBy)) return false;
+    if (separatedBy > this.state.config.sessionGapMinutes * 60_000) return false;
+
+    if (last.sessionBase) return last.sessionBase === base;
+    // Legacy fragment persisted before session bases existed: compare the three
+    // fields the base key is derived from.
+    return (
+      last.agent === sample.agent &&
+      last.model === sample.model &&
+      (last.cwdHint ?? "-") === (sample.cwdHint ?? "-")
+    );
+  }
+
+  private foldSample(last: MemoryFragment, sample: FragmentSample): MemoryFragment {
+    last.samples = (last.samples ?? 1) + 1;
+    last.lastSeenAt = sample.timestamp;
+
+    // Deltas are gated on content, never on the query fingerprint: an agent tool
+    // loop re-sends the same query but its later rounds are exactly where the
+    // work gets described ("migrated X, deleted Y"), so keying on "the query
+    // changed" would throw those away. A round that repeats itself is already
+    // filtered by similarity — identical text scores 1.0.
+    const roomLeft = (last.deltas?.length ?? 0) < MAX_DELTAS;
+    if (roomLeft) {
+      const known = [last.summary, ...(last.deltas ?? [])];
+      const distinct = known.every(
+        (previous) => similarity(sample.summary, previous) < DELTA_DUPLICATE_SIMILARITY,
+      );
+      if (distinct) last.deltas = [...(last.deltas ?? []), sample.summary];
+    }
+
+    if (sample.queryFingerprint) last.lastQueryFp = sample.queryFingerprint;
+
+    this.state.lastActivityAt = sample.timestamp;
+    this.save();
+    return { ...last, deltas: [...(last.deltas ?? [])] };
   }
 
   clearFragments(): void {

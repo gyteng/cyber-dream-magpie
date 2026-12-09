@@ -1,6 +1,7 @@
 import { synthesizeDream } from "./dreamer.ts";
+import { distinctSessionCount, earliestSampleAt, totalSamples } from "./memory.ts";
 import { fetchSpecimenStatus, uploadDreamToArchive } from "./uploader.ts";
-import type { DreamStore } from "./store.ts";
+import type { DreamStore, FragmentSample } from "./store.ts";
 import type { LocalDream, MemoryFragment, RuntimeStatus, UploadState } from "./types.ts";
 
 export interface SchedulerDeps {
@@ -104,20 +105,34 @@ export class DreamRuntime {
     return this.synthesizing;
   }
 
-  recordFragment(input: Omit<MemoryFragment, "id" | "timestamp">): MemoryFragment {
-    return this.store.addFragment({
-      ...input,
-      timestamp: this.nowFn().toISOString(),
+  recordFragment(
+    input: Omit<FragmentSample, "timestamp" | "queryFingerprint"> & {
+      timestamp?: string;
+      queryFingerprint?: string;
+    },
+  ): MemoryFragment {
+    return this.store.recordFragment({
+      agent: input.agent,
+      model: input.model,
+      summary: input.summary,
+      ...(input.cwdHint ? { cwdHint: input.cwdHint } : {}),
+      queryFingerprint: input.queryFingerprint ?? "",
+      timestamp: input.timestamp ?? this.nowFn().toISOString(),
     });
   }
 
   /**
-   * Decide whether ambient REM sleep should trigger right now:
-   * - autoDreamEnabled must be true
-   * - not already synthesizing
-   * - daily cap not reached
-   * - at least `minFragments` daytime memory traces buffered
-   * - user has been idle for at least `idleMinutes` since last activity
+   * Decide whether ambient REM sleep should trigger right now. The buffer has to
+   * be broad, not just long — one conversation can never fill it:
+   * - autoDreamEnabled must be true and nothing may be synthesizing
+   * - daily cap not reached (resets at local midnight)
+   * - `minFragments` samples folded in: the substance floor
+   * - `minSessions` distinct conversations: the breadth floor
+   * - the buffer spans at least `minSpanMinutes` of wall clock
+   * - the user has been idle for `idleMinutes` since the last sampled response
+   *
+   * Each gate reports the earliest instant its own constraint could be met, so
+   * the panel can say "next eligible at …" instead of just "not yet".
    */
   shouldAutoDream(now = this.nowFn()): { ready: boolean; nextEligibleAt: string | null } {
     const cfg = this.store.getConfig();
@@ -132,21 +147,30 @@ export class DreamRuntime {
     }
 
     const fragments = this.store.getFragments();
-    if (fragments.length < cfg.minFragments) {
+    const nowMs = now.getTime();
+
+    if (totalSamples(fragments) < cfg.minFragments) {
       return { ready: false, nextEligibleAt: null };
     }
 
-    const nowMs = now.getTime();
-    let earliestMs = nowMs;
+    if (distinctSessionCount(fragments) < cfg.minSessions) {
+      return { ready: false, nextEligibleAt: null };
+    }
+
+    const earliest = earliestSampleAt(fragments);
+    if (earliest !== null) {
+      const spanReadyMs = earliest + cfg.minSpanMinutes * 60_000;
+      if (spanReadyMs > nowMs) {
+        return { ready: false, nextEligibleAt: new Date(spanReadyMs).toISOString() };
+      }
+    }
 
     const lastActivity = this.store.getLastActivityAt();
     if (lastActivity) {
       const idleReadyMs = Date.parse(lastActivity) + cfg.idleMinutes * 60_000;
-      if (idleReadyMs > earliestMs) earliestMs = idleReadyMs;
-    }
-
-    if (earliestMs > nowMs) {
-      return { ready: false, nextEligibleAt: new Date(earliestMs).toISOString() };
+      if (Number.isFinite(idleReadyMs) && idleReadyMs > nowMs) {
+        return { ready: false, nextEligibleAt: new Date(idleReadyMs).toISOString() };
+      }
     }
 
     return { ready: true, nextEligibleAt: now.toISOString() };
@@ -325,6 +349,7 @@ export class DreamRuntime {
     const now = this.nowFn();
     const cfg = this.store.getConfig();
     const check = this.shouldAutoDream(now);
+    const fragments = this.store.getFragments();
     return {
       running: this.timer !== null,
       synthesizing: this.synthesizing,
@@ -332,7 +357,9 @@ export class DreamRuntime {
       lastActivityAt: this.store.getLastActivityAt(),
       lastDreamAt: this.store.getLastDreamAt(),
       todayDreamCount: this.store.getTodayDreamCount(now, "auto"),
-      fragmentCount: this.store.getFragments().length,
+      fragmentCount: fragments.length,
+      sessionCount: distinctSessionCount(fragments),
+      sampleCount: totalSamples(fragments),
       dreamCount: this.store.listDreams().length,
       nextEligibleAt: check.nextEligibleAt,
       hasDreamKey: Boolean(this.store.getDreamKey(cfg.cyberDreamUrl)),

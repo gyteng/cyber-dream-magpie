@@ -863,7 +863,7 @@ export function renderAppHtml(
         </div>
         <div class="stat">
           <div class="stat-label" id="lblFragments">MEMORY TRACES</div>
-          <div class="stat-val" id="valFragments">0 / 4</div>
+          <div class="stat-val" id="valFragments">0 conv · 0 traces</div>
         </div>
         <div class="stat">
           <div class="stat-label" id="lblToday">TODAY DREAMS</div>
@@ -1352,12 +1352,16 @@ export function renderAppHtml(
           return;
         }
         empty.hidden = true;
-        list.innerHTML = frags.slice().reverse().map((f) => \`
+        list.innerHTML = frags.slice().reverse().map((f) => {
+          // One row per conversation; later turns folded in are shown as ×N.
+          const folded = Number(f.samples) > 1 ? \` · ×\${Number(f.samples)}\` : "";
+          return \`
           <li class="frag-item">
-            <span class="frag-meta">\${escapeHtml(formatLocalClock(f.timestamp))} · \${escapeHtml(f.agent)} · \${escapeHtml(f.model)}\${f.cwdHint ? " · " + escapeHtml(f.cwdHint) : ""}</span>
+            <span class="frag-meta">\${escapeHtml(formatLocalClock(f.timestamp))} · \${escapeHtml(f.agent)} · \${escapeHtml(f.model)}\${f.cwdHint ? " · " + escapeHtml(f.cwdHint) : ""}\${folded}</span>
             <span>\${escapeHtml(f.summary)}</span>
           </li>
-        \`).join("");
+        \`;
+        }).join("");
       }
 
       function populateConfig(cfg, magpieDefaults) {
@@ -1381,7 +1385,9 @@ export function renderAppHtml(
           const st = data.status;
           const cfg = data.config;
           populateConfig(cfg, data.magpieDefaults);
-          $("valFragments").textContent = \`\${st.fragmentCount} / \${cfg.minFragments}\`;
+          // One entry per conversation now, so the tile reports breadth
+          // (conversations) and substance (folded-in samples) separately.
+          $("valFragments").textContent = \`\${st.sessionCount} conv · \${st.sampleCount} traces\`;
           $("valToday").textContent = \`\${st.todayDreamCount} / \${cfg.maxDreamsPerDay}\`;
           $("valUploadMode").textContent = cfg.autoUploadEnabled ? "AUTO UPLOAD" : "LOCAL FIRST";
           // The button label/disabled state and the DREAMING chip all live in
