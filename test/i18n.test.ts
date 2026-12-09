@@ -61,7 +61,6 @@ describe("sidebar UI i18n", () => {
       expect(values).toEqual(["sensitive", "standard", "sparse"]);
       // The custom option is added at runtime only when the config matches no preset.
       expect(select).not.toContain('value="custom"');
-      expect(html).toContain('id="sensitivityDetail"');
     }
   });
 
@@ -82,14 +81,15 @@ describe("sidebar UI i18n", () => {
     }
   });
 
-  test("the sensitivity notes sit outside the settings grid, not inside a field", () => {
-    const html = renderAppHtml("zh");
-    const grids = [...html.matchAll(/<div class="form-grid"[^>]*>([\s\S]*?)\n        <\/div>/g)];
-    const lastGrid = grids[grids.length - 1]?.[1] ?? "";
-    expect(lastGrid).toContain('id="cfgSensitivity"');
-    expect(lastGrid).not.toContain('id="sensitivityDetail"');
-    expect(html).toContain('<div class="form-note" id="sensitivityDetail"></div>');
-    expect(html).toContain('<div class="form-note" id="sensitivityHint">');
+  test("the settings form carries no explanatory prose under the fields", () => {
+    for (const lang of ["zh", "en"] as const) {
+      const html = renderAppHtml(lang);
+      // The three options read for themselves; a resolved-numbers line and a
+      // per-preset explainer were both noise under a form this small.
+      expect(html).not.toContain('id="sensitivityDetail"');
+      expect(html).not.toContain('id="sensitivityHint"');
+      expect(html).not.toContain("class=\"form-note\"");
+    }
   });
 
   test("every preset resolves back to itself, and a hybrid config to custom", () => {

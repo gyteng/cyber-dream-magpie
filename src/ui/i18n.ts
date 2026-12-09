@@ -49,10 +49,6 @@ export interface UiStrings {
   sensitivityStandard: string;
   sensitivitySparse: string;
   sensitivityCustom: string;
-  /** Read-only summary of the gates the current choice resolves to. */
-  sensitivityDetail: string;
-  /** What each preset means, shown once under the form instead of in the options. */
-  sensitivityHint: string;
   labelMaxPerDay: string;
   btnSaveConfig: string;
   /** 保存成功那一刻按钮上的短文案，1.6 秒后换回 btnSaveConfig。 */
@@ -128,9 +124,6 @@ const ZH: UiStrings = {
   sensitivityStandard: "标准",
   sensitivitySparse: "克制",
   sensitivityCustom: "自定义",
-  /** Read-only summary of the gates the current choice resolves to. */
-  sensitivityDetail: "当前：≥{traces} 次采样 · ≥{sessions} 个会话 · 跨度 ≥{span} 分钟 · 空闲 ≥{idle} 分钟",
-  sensitivityHint: "灵敏：一段对话几分钟即可 · 标准：几次安静的会话后 · 克制：需跨越多小时的多次会话",
   labelMaxPerDay: "每日自动梦境上限",
   btnSaveConfig: "保存设置",
   btnSaved: "✓ 已保存",
@@ -206,10 +199,6 @@ const EN: UiStrings = {
   sensitivityStandard: "Standard",
   sensitivitySparse: "Sparse",
   sensitivityCustom: "Custom",
-  sensitivityDetail:
-    "Now: ≥{traces} traces · ≥{sessions} conversations · ≥{span} min span · ≥{idle} min idle",
-  sensitivityHint:
-    "Sensitive: one conversation, a few minutes · Standard: after a few quiet sessions · Sparse: several sessions spread over hours",
   labelMaxPerDay: "Daily auto-dream cap",
   btnSaveConfig: "Save settings",
   btnSaved: "✓ Saved",

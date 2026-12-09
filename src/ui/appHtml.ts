@@ -569,18 +569,6 @@ export function renderAppHtml(
       font: inherit;
       color: inherit;
     }
-    /* Explanations live outside the grid: a hint that wraps inside a field
-       makes that field taller and lifts its input out of line with the row. */
-    .form-note {
-      margin-top: 10px;
-      font-family: var(--mono);
-      font-size: 11px;
-      line-height: 1.6;
-      color: var(--muted);
-    }
-    .form-note + .form-note {
-      margin-top: 2px;
-    }
     .toggle-row {
       display: flex;
       align-items: flex-start;
@@ -999,9 +987,6 @@ export function renderAppHtml(
           </div>
         </div>
 
-        <div class="form-note" id="sensitivityDetail"></div>
-        <div class="form-note" id="sensitivityHint">${t.sensitivityHint}</div>
-
         <div class="toolbar" style="margin-top:16px;margin-bottom:0;">
           <button class="btn btn-primary" id="btnSaveConfig">${t.btnSaveConfig}</button>
           <button class="btn" id="btnRefreshModels">${t.btnRefreshModels}</button>
@@ -1410,11 +1395,6 @@ export function renderAppHtml(
           ? (I18N.modelFollowing + defImg)
           : I18N.modelBlankFollow;
         applySensitivityChoice(cfg);
-        $("sensitivityDetail").textContent = I18N.sensitivityDetail
-          .replace("{traces}", String(cfg.minFragments))
-          .replace("{sessions}", String(cfg.minSessions))
-          .replace("{span}", String(cfg.minSpanMinutes))
-          .replace("{idle}", String(cfg.idleMinutes));
         $("cfgMaxPerDay").value = cfg.maxDreamsPerDay;
       }
 
