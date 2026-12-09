@@ -87,9 +87,9 @@ const ZH: UiStrings = {
   empathyLabel: "共鸣",
   prevPage: "‹ 上一页",
   nextPage: "下一页 ›",
-  reloadGallery: "↻ 刷新标本馆",
+  reloadGallery: "刷新标本馆",
   galleryEmpty: "暂无梦境标本。",
-  pageLoading: "加载中…",
+  pageLoading: "正在读取梦境标本…",
 
   settingsTitle: "REM SLEEP & PRIVACY CONTROLS",
   autoDreamTitle: "自动入梦（Ambient REM Sleep）",
@@ -151,9 +151,9 @@ const EN: UiStrings = {
   empathyLabel: "Empathy",
   prevPage: "‹ Prev",
   nextPage: "Next ›",
-  reloadGallery: "↻ Reload Specimens",
+  reloadGallery: "Reload Specimens",
   galleryEmpty: "No specimens available.",
-  pageLoading: "loading…",
+  pageLoading: "Loading specimens…",
 
   settingsTitle: "REM SLEEP & PRIVACY CONTROLS",
   autoDreamTitle: "Ambient REM Sleep",

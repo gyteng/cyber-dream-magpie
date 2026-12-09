@@ -287,6 +287,15 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
       color: var(--muted);
       font-variant-numeric: tabular-nums;
     }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .reload-icon {
+      display: inline-block;
+    }
+    .btn.is-loading .reload-icon {
+      animation: spin 0.9s linear infinite;
+    }
     /* Receipts float above the page and take no row of it: showing one moves
        nothing. A click or the timeout takes it away again. */
     .toast {
@@ -341,6 +350,11 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
       gap: 14px;
+      transition: opacity 150ms cubic-bezier(.2, .8, .2, 1);
+    }
+    .grid.is-loading {
+      opacity: 0.55;
+      pointer-events: none;
     }
     .card {
       background: var(--panel);
@@ -641,10 +655,11 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
             <span class="page-label" id="galleryPageLabel">1 / 1</span>
             <button class="btn" id="btnGalleryNext" disabled>${t.nextPage}</button>
           </div>
-          <button class="btn" id="btnReloadGallery">${t.reloadGallery}</button>
+          <button class="btn" id="btnReloadGallery"><span class="reload-icon" aria-hidden="true">↻</span> ${t.reloadGallery}</button>
         </div>
       </div>
       <div id="galleryGrid" class="grid"></div>
+      <div id="galleryLoading" class="empty" hidden>${t.pageLoading}</div>
       <div id="galleryEmpty" class="empty" hidden>${t.galleryEmpty}</div>
       <div class="pager pager-bottom" id="galleryPagerBottom" hidden>
         <button class="btn" id="btnGalleryPrevBottom" disabled>${t.prevPage}</button>
@@ -984,9 +999,7 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
 
       function updateGalleryPager() {
         const total = Math.max(1, galleryTotalPages);
-        const text = galleryLoading
-          ? (galleryPage + " / " + total + " · " + I18N.pageLoading)
-          : (galleryPage + " / " + total);
+        const text = galleryPage + " / " + total;
         const disablePrev = galleryLoading || galleryPage <= 1;
         const disableNext = galleryLoading || galleryPage >= total;
 
@@ -1001,10 +1014,21 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
         const labelB = $("galleryPageLabelBottom");
         const prevB = $("btnGalleryPrevBottom");
         const nextB = $("btnGalleryNextBottom");
-        if (bottomWrap) bottomWrap.hidden = total <= 1 && !galleryLoading;
+        if (bottomWrap) bottomWrap.hidden = total <= 1;
         if (labelB) labelB.textContent = text;
         if (prevB) prevB.disabled = disablePrev;
         if (nextB) nextB.disabled = disableNext;
+
+        const grid = $("galleryGrid");
+        const loadingBox = $("galleryLoading");
+        const reloadBtn = $("btnReloadGallery");
+        const hasCards = Boolean(grid && grid.children.length > 0);
+        if (grid) grid.classList.toggle("is-loading", galleryLoading && hasCards);
+        if (loadingBox) loadingBox.hidden = !(galleryLoading && !hasCards);
+        if (reloadBtn) {
+          reloadBtn.classList.toggle("is-loading", galleryLoading);
+          reloadBtn.disabled = galleryLoading;
+        }
       }
 
       async function loadGallery(page) {
