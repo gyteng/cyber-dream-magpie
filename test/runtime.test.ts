@@ -336,6 +336,19 @@ describe("dreamer, scheduler & local HTTP service", () => {
     }
   });
 
+  test("receipts float: the toast never takes a row, save feedback sits on its button", () => {
+    for (const lang of ["zh", "en"] as const) {
+      const html = renderAppHtml(lang, DEFAULT_CYBER_DREAM_URL);
+      // 旧的 banner 在文档流里，一出现就整页下移；浮层固定在底部，不参与布局。
+      expect(html).not.toContain('id="banner"');
+      expect(html).not.toMatch(/\.banner\s*\{/);
+      expect(html).toMatch(/\.toast\s*\{[\s\S]*?position:\s*fixed/);
+      // 保存失败留在表单里，成功则由按钮自己报。
+      expect(html).toContain('id="settingsError"');
+      expect(html).toContain('saySaved($("btnSaveConfig"))');
+    }
+  });
+
   test("hands specimen links to the OS browser, rejects anything else", async () => {
     const store = makeTempStore({ cyberDreamUrl: "https://cyber-dream.gyteng.com" });
     const runtime = new DreamRuntime(store);

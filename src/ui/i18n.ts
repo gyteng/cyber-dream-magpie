@@ -40,6 +40,8 @@ export interface UiStrings {
   labelIdleMinutes: string;
   labelMaxPerDay: string;
   btnSaveConfig: string;
+  /** 保存成功那一刻按钮上的短文案，1.6 秒后换回 btnSaveConfig。 */
+  btnSaved: string;
   btnRefreshModels: string;
   modelFollowing: string;
   modelBlankFollow: string;
@@ -61,7 +63,6 @@ export interface UiStrings {
   msgGalleryFail: string;
   msgModelsFail: string;
   msgEmpathyFail: string;
-  msgConfigSaved: string;
   msgConfigFail: string;
 }
 
@@ -103,6 +104,7 @@ const ZH: UiStrings = {
   labelIdleMinutes: "空闲等待时间（分钟）",
   labelMaxPerDay: "每日自动梦境上限",
   btnSaveConfig: "保存设置",
+  btnSaved: "✓ 已保存",
   btnRefreshModels: "↻ 检测 magpie 可用模型",
   modelFollowing: "默认跟随 magpie：",
   modelBlankFollow: "留空默认跟随 magpie 生图模型",
@@ -124,7 +126,6 @@ const ZH: UiStrings = {
   msgGalleryFail: "加载梦境标本馆失败：",
   msgModelsFail: "无法连接 magpie 网关拉取模型列表：",
   msgEmpathyFail: "共鸣投票失败：",
-  msgConfigSaved: "设置已保存。",
   msgConfigFail: "保存设置失败：",
 };
 
@@ -169,6 +170,7 @@ const EN: UiStrings = {
   labelIdleMinutes: "Idle wait (minutes)",
   labelMaxPerDay: "Daily auto-dream cap",
   btnSaveConfig: "Save settings",
+  btnSaved: "✓ Saved",
   btnRefreshModels: "↻ Detect magpie models",
   modelFollowing: "Following magpie default: ",
   modelBlankFollow: "Blank = follow magpie's image model",
@@ -190,7 +192,6 @@ const EN: UiStrings = {
   msgGalleryFail: "Failed to load the specimen archive: ",
   msgModelsFail: "Could not reach the magpie gateway for the model list: ",
   msgEmpathyFail: "Empathy vote failed: ",
-  msgConfigSaved: "Settings saved.",
   msgConfigFail: "Failed to save settings: ",
 };
 

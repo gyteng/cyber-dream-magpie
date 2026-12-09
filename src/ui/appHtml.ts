@@ -45,6 +45,7 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
       --accent-soft: rgba(56, 242, 166, 0.14);
       --amber: #f5a623;
       --danger: #f87171;
+      --toast-bg: rgba(14, 19, 27, 0.92);
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
     }
@@ -59,6 +60,7 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
       --accent-soft: rgba(15, 157, 104, 0.12);
       --amber: #b45309;
       --danger: #dc2626;
+      --toast-bg: rgba(255, 255, 255, 0.94);
     }
     * { box-sizing: border-box; }
     /* Reserve the vertical scrollbar track permanently, so a tab that grows
@@ -210,6 +212,15 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
       color: var(--accent);
       font-weight: 600;
     }
+    /* The button reports a save itself; keep it from greying out with :disabled. */
+    .btn.saved,
+    .btn.saved:disabled {
+      opacity: 1;
+      cursor: default;
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
     .btn-danger {
       color: var(--danger);
     }
@@ -276,22 +287,55 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
       color: var(--muted);
       font-variant-numeric: tabular-nums;
     }
-    .banner {
-      padding: 10px 12px;
+    /* Receipts float above the page and take no row of it: showing one moves
+       nothing. A click or the timeout takes it away again. */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      z-index: 60;
+      max-width: min(560px, calc(100% - 32px));
+      padding: 8px 12px;
       border-radius: 8px;
       border: 1px solid var(--line);
-      background: var(--panel);
-      margin-bottom: 14px;
+      background: var(--toast-bg);
+      -webkit-backdrop-filter: blur(8px);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
       font-family: var(--mono);
       font-size: 12px;
+      line-height: 1.5;
+      color: var(--fg);
+      cursor: pointer;
+      opacity: 0;
+      visibility: hidden;
+      transform: translate(-50%, 6px);
+      transition: opacity 140ms cubic-bezier(.2, .8, .2, 1),
+        transform 140ms cubic-bezier(.2, .8, .2, 1), visibility 0s 140ms;
     }
-    .banner.error {
-      border-color: var(--danger);
+    .toast.show {
+      opacity: 1;
+      visibility: visible;
+      transform: translate(-50%, 0);
+      transition-delay: 0s;
+    }
+    .toast.error {
+      border-color: rgba(248, 113, 113, 0.55);
       color: var(--danger);
     }
-    .banner.ok {
-      border-color: var(--accent);
+    .toast.ok {
+      border-color: rgba(56, 242, 166, 0.5);
       color: var(--accent);
+    }
+    /* A failed save stays where it happened: a hairline, no fill, no overlay. */
+    .field-error {
+      margin-top: 10px;
+      padding-left: 8px;
+      border-left: 2px solid var(--danger);
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--danger);
     }
     .grid {
       display: grid;
@@ -537,7 +581,7 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
       </div>
     </header>
 
-    <div id="banner" class="banner" hidden></div>
+    <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
     <section id="view-journal">
       <div class="telemetry">
@@ -658,6 +702,7 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
           <button class="btn btn-primary" id="btnSaveConfig">${t.btnSaveConfig}</button>
           <button class="btn" id="btnRefreshModels">${t.btnRefreshModels}</button>
         </div>
+        <div class="field-error" id="settingsError" hidden></div>
       </div>
     </section>
   </div>
@@ -703,15 +748,46 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
         }
       }
 
-      function showBanner(msg, type = "") {
-        const el = $("banner");
+      let toastTimer = 0;
+      let savedTimer = 0;
+      /** The background error already announced, so polling doesn't re-toast it. */
+      let shownStateError = "";
+
+      /** A save's receipt lands on its own button: no new node, no moved row. */
+      function saySaved(btn) {
+        clearTimeout(savedTimer);
+        btn.textContent = I18N.btnSaved;
+        btn.classList.add("saved");
+        btn.disabled = true;
+        savedTimer = setTimeout(() => {
+          btn.textContent = I18N.btnSaveConfig;
+          btn.classList.remove("saved");
+          btn.disabled = false;
+        }, 1600);
+      }
+
+      function hideToast() {
+        const el = $("toast");
+        clearTimeout(toastTimer);
+        el.classList.remove("show");
+      }
+
+      // Receipts stay out of the document flow: bottom-anchored, so showing or
+      // hiding one moves nothing. Saves go away on their own; errors linger,
+      // and a click dismisses either one.
+      function showToast(msg, type = "") {
+        const el = $("toast");
+        clearTimeout(toastTimer);
         if (!msg) {
-          el.hidden = true;
+          hideToast();
           return;
         }
-        el.hidden = false;
-        el.className = "banner" + (type ? " " + type : "");
+        el.className = "toast" + (type ? " " + type : "");
+        el.setAttribute("aria-live", type === "error" ? "assertive" : "polite");
         el.textContent = msg;
+        requestAnimationFrame(() => el.classList.add("show"));
+        toastTimer = setTimeout(hideToast, type === "error" ? 7000 : 2600);
+        el.onclick = hideToast;
       }
 
       // The service only answers JSON calls that prove they came from this page.
@@ -871,15 +947,20 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
           $("nextHint").textContent = st.nextEligibleAt
             ? (I18N.nextHintPrefix + formatLocalStamp(st.nextEligibleAt))
             : "";
+          // Status polls every 15s; announce a given error once, not every time.
           if (st.lastError) {
-            showBanner(st.lastError, "error");
-          } else if ($("banner").classList.contains("error")) {
-            showBanner("");
+            if (st.lastError !== shownStateError) {
+              shownStateError = st.lastError;
+              showToast(st.lastError, "error");
+            }
+          } else if (shownStateError) {
+            shownStateError = "";
+            if ($("toast").classList.contains("error")) hideToast();
           }
           renderDreams(data.dreams);
           renderFragments(data.fragments);
         } catch (err) {
-          showBanner(I18N.msgStateFail + err.message, "error");
+          showToast(I18N.msgStateFail + err.message, "error");
         }
       }
 
@@ -895,9 +976,9 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
           $("imageModelList").innerHTML = (imageModels.length > 0 ? imageModels : models)
             .map((m) => \`<option value="\${escapeHtml(m.id)}"></option>\`)
             .join("");
-          showBanner(I18N.modelsDetected.replace("{n}", String(models.length)), "ok");
+          showToast(I18N.modelsDetected.replace("{n}", String(models.length)), "ok");
         } catch (err) {
-          showBanner(I18N.msgModelsFail + err.message, "error");
+          showToast(I18N.msgModelsFail + err.message, "error");
         }
       }
 
@@ -1007,7 +1088,7 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
           if (seq !== galleryRequestSeq) return;
           galleryLoading = false;
           updateGalleryPager();
-          showBanner(I18N.msgGalleryFail + err.message, "error");
+          showToast(I18N.msgGalleryFail + err.message, "error");
         }
       }
 
@@ -1027,14 +1108,14 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
       // Trigger REM sleep now
       $("btnDreamNow").addEventListener("click", async () => {
         $("btnDreamNow").disabled = true;
-        showBanner(I18N.msgDreaming, "ok");
+        showToast(I18N.msgDreaming, "ok");
         try {
           await api("api/dream", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-          showBanner(I18N.msgDreamDone, "ok");
+          showToast(I18N.msgDreamDone, "ok");
           await loadState();
         } catch (err) {
           await loadState();
-          showBanner(I18N.msgDreamFail + err.message, "error");
+          showToast(I18N.msgDreamFail + err.message, "error");
           $("btnDreamNow").disabled = false;
         }
       });
@@ -1049,7 +1130,7 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
 
       $("btnClearFragments").addEventListener("click", async () => {
         await api("api/fragments", { method: "DELETE" });
-        showBanner(I18N.msgBufferCleared, "ok");
+        showToast(I18N.msgBufferCleared, "ok");
         await loadState();
       });
 
@@ -1104,7 +1185,7 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
             body: JSON.stringify({ url: targetUrl }),
           });
         } catch (err) {
-          showBanner(I18N.msgOpenFail + err.message, "error");
+          showToast(I18N.msgOpenFail + err.message, "error");
         }
       });
 
@@ -1114,14 +1195,14 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
         const id = uploadBtn.dataset.upload;
         if (!id) return;
         uploadBtn.disabled = true;
-        showBanner(I18N.msgUploading, "ok");
+        showToast(I18N.msgUploading, "ok");
         try {
           const res = await api("api/dreams/" + encodeURIComponent(id) + "/upload", { method: "POST" });
           const code = res.dream && res.dream.specimenCode ? res.dream.specimenCode : id;
-          showBanner(I18N.msgUploadOk + code, "ok");
+          showToast(I18N.msgUploadOk + code, "ok");
           await loadState();
         } catch (err) {
-          showBanner(I18N.msgUploadFail + err.message, "error");
+          showToast(I18N.msgUploadFail + err.message, "error");
           uploadBtn.disabled = false;
           await loadState();
         }
@@ -1150,7 +1231,7 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
           rememberVote(code);
           markEmpathyVoted(empBtn);
         } catch (err) {
-          showBanner(I18N.msgEmpathyFail + err.message, "error");
+          showToast(I18N.msgEmpathyFail + err.message, "error");
           empBtn.disabled = false;
         }
       });
@@ -1172,10 +1253,12 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
           });
-          showBanner(I18N.msgConfigSaved, "ok");
+          $("settingsError").hidden = true;
+          saySaved($("btnSaveConfig"));
           await loadState();
         } catch (err) {
-          showBanner(I18N.msgConfigFail + err.message, "error");
+          $("settingsError").textContent = I18N.msgConfigFail + err.message;
+          $("settingsError").hidden = false;
         }
       });
 
