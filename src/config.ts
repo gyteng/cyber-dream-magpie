@@ -31,6 +31,9 @@ export const CLIENT_TOKEN_PARAM = "c";
 /** Per-process secret embedded in the served page; regenerated on every start. */
 export const CLIENT_TOKEN = randomUUID().replace(/-/g, "");
 
+/** How high the daily auto-dream cap may go; the settings input stops where this does. */
+export const MAX_DREAMS_PER_DAY = 24;
+
 export const DEFAULT_CONFIG: PluginConfig = {
   port: DEFAULT_PORT,
   gatewayUrl: DEFAULT_GATEWAY_URL,
@@ -155,7 +158,7 @@ export function normalizeConfig(
       typeof src.autoUploadEnabled === "boolean" ? src.autoUploadEnabled : base.autoUploadEnabled,
     minFragments: clampInt(src.minFragments, base.minFragments, 1, 50),
     idleMinutes: clampInt(src.idleMinutes, base.idleMinutes, 1, 1440),
-    maxDreamsPerDay: clampInt(src.maxDreamsPerDay, base.maxDreamsPerDay, 1, 8),
+    maxDreamsPerDay: clampInt(src.maxDreamsPerDay, base.maxDreamsPerDay, 1, MAX_DREAMS_PER_DAY),
     textModel: cleanString(src.textModel, base.textModel, 128),
     imageModel: cleanString(src.imageModel, base.imageModel, 128),
   };

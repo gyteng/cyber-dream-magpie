@@ -1,4 +1,4 @@
-import { CLIENT_TOKEN, CLIENT_TOKEN_PARAM, DEFAULT_CYBER_DREAM_URL } from "../config.ts";
+import { CLIENT_TOKEN, CLIENT_TOKEN_PARAM, DEFAULT_CYBER_DREAM_URL, MAX_DREAMS_PER_DAY } from "../config.ts";
 import { UI_STRINGS, type UiLang } from "./i18n.ts";
 
 /**
@@ -649,8 +649,8 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
             <input type="number" id="cfgIdleMinutes" min="1" max="1440" />
           </div>
           <div class="field">
-            <label for="cfgMaxPerDay">${t.labelMaxPerDay}</label>
-            <input type="number" id="cfgMaxPerDay" min="1" max="8" />
+            <label for="cfgMaxPerDay">${t.labelMaxPerDay} (1–${MAX_DREAMS_PER_DAY})</label>
+            <input type="number" id="cfgMaxPerDay" min="1" max="${MAX_DREAMS_PER_DAY}" />
           </div>
         </div>
 

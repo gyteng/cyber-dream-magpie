@@ -7,7 +7,10 @@ import {
   CLIENT_AUTH_VALUE,
   CLIENT_TOKEN,
   CLIENT_TOKEN_PARAM,
+  DEFAULT_CYBER_DREAM_URL,
+  MAX_DREAMS_PER_DAY,
 } from "../src/config.ts";
+import { renderAppHtml } from "../src/ui/appHtml.ts";
 import { parseDreamConceptJson, synthesizeDream } from "../src/dreamer.ts";
 import { DreamRuntime } from "../src/scheduler.ts";
 import { createServiceHandler } from "../src/server.ts";
@@ -320,6 +323,17 @@ describe("dreamer, scheduler & local HTTP service", () => {
     expect(check.ready).toBe(false);
     // Next window is local midnight, reported as the equivalent UTC instant.
     expect(check.nextEligibleAt).toBe(new Date(2026, 11, 9, 0, 0, 0, 0).toISOString());
+  });
+
+  test("the daily cap has one ceiling: config clamp and settings input agree", () => {
+    const store = makeTempStore({ maxDreamsPerDay: 9999 });
+    expect(store.getConfig().maxDreamsPerDay).toBe(MAX_DREAMS_PER_DAY);
+
+    for (const lang of ["zh", "en"] as const) {
+      const html = renderAppHtml(lang, DEFAULT_CYBER_DREAM_URL);
+      expect(html).toContain(`id="cfgMaxPerDay" min="1" max="${MAX_DREAMS_PER_DAY}"`);
+      expect(html).toContain(`(1–${MAX_DREAMS_PER_DAY})`);
+    }
   });
 
   test("hands specimen links to the OS browser, rejects anything else", async () => {
