@@ -67,7 +67,10 @@ bun run dev
 ├── package.json        # magpie.page / magpie.page.service / magpie.hooks 声明
 ├── page/
 │   ├── index.html      # magpie 沙箱引导页（自动跳转至 magpie.service 或 127.0.0.1:<port>）
-│   └── icon.svg        # 侧边栏折纸独角兽图标
+│   ├── icon.svg        # 页面图标（深底折纸独角兽）
+│   └── icon-nav.svg    # 侧边栏图标源文件：透明底灰色独角兽，导出 nav-icon.png 后内联进 magpie.icon
+├── scripts/
+│   └── nav-icon.ts     # 把 page/nav-icon.png 内联为 package.json 的 magpie.icon
 ├── src/
 │   ├── index.ts        # magpie 宿主入口：启动本地服务与 REM 调度器
 │   ├── hooks.ts        # magpie 异步网关钩子：onRequest 透传 + onResponse 脱敏采样
