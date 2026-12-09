@@ -11,7 +11,7 @@ import {
   MAX_DREAMS_PER_DAY,
   resolveSensitivity,
 } from "../src/config.ts";
-import { renderAppHtml } from "../src/ui/appHtml.ts";
+import { getAppCss, getAppJs, renderAppHtml } from "../src/ui/appHtml.ts";
 import { parseDreamConceptJson, synthesizeDream } from "../src/dreamer.ts";
 import { distinctSessionCount, totalSamples } from "../src/memory.ts";
 import { buildRemSynthesisMessages, rollSubconsciousSeed, selectTraceLines } from "../src/prompts.ts";
@@ -508,42 +508,46 @@ describe("dreamer, scheduler & local HTTP service", () => {
     }
   });
 
-  test("receipts float: the toast never takes a row, save feedback sits on its button", () => {
+  test("receipts float: the toast never takes a row, save feedback sits on its button", async () => {
+    const css = getAppCss();
+    const js = await getAppJs();
     for (const lang of ["zh", "en"] as const) {
       const html = renderAppHtml(lang, DEFAULT_CYBER_DREAM_URL);
       // 旧的 banner 在文档流里，一出现就整页下移；浮层固定在底部，不参与布局。
       expect(html).not.toContain('id="banner"');
-      expect(html).not.toMatch(/\.banner\s*\{/);
-      expect(html).toMatch(/\.toast\s*\{[\s\S]*?position:\s*fixed/);
+      expect(css).not.toMatch(/\.banner\s*\{/);
+      expect(css).toMatch(/\.toast\s*\{[\s\S]*?position:\s*fixed/);
       // 保存失败留在表单里，成功则由按钮自己报。
       expect(html).toContain('id="settingsError"');
-      expect(html).toContain('saySaved($("btnSaveConfig"))');
+      expect(js).toContain("saySaved(");
     }
   });
 
-  test("synthesis is legible: button, chip, header pill and placeholder all carry the state", () => {
+  test("synthesis is legible: button, chip, header pill and placeholder all carry the state", async () => {
+    const css = getAppCss();
+    const js = await getAppJs();
     for (const lang of ["zh", "en"] as const) {
       const html = renderAppHtml(lang, DEFAULT_CYBER_DREAM_URL);
       // 按钮自带旋转环和可替换的文案，禁用时保持 accent 而不是灰掉。
       expect(html).toContain('class="rem-spin"');
       expect(html).toContain('class="btn-dream-label"');
-      expect(html).toMatch(/\.btn\.is-dreaming[\s\S]*?opacity:\s*1/);
+      expect(css).toMatch(/\.btn\.is-dreaming[\s\S]*?opacity:\s*1/);
       // 状态卡有独立 id，才能单独挂上呼吸点。
       expect(html).toContain('id="statState"');
       // 别的标签页也能看见的顶栏胶囊。
       expect(html).toContain('id="remPill"');
       // 占位卡 = 生成中的图像格：扫描线 + 呼吸辉光 + 不确定进度条。
-      expect(html).toContain("@keyframes rem-scan");
-      expect(html).toContain("@keyframes rem-breathe");
-      expect(html).toContain("@keyframes rem-sweep");
-      expect(html).toContain("ensurePendingCard()");
+      expect(css).toContain("@keyframes rem-scan");
+      expect(css).toContain("@keyframes rem-breathe");
+      expect(css).toContain("@keyframes rem-sweep");
+      expect(js).toContain("ensurePendingCard()");
       // 点击时先上锁再发请求，轮询的旧快照不能把按钮解禁。
-      expect(html).toContain("dreamLock = true");
-      expect(html).toContain("Boolean(st.synthesizing) || dreamLock");
+      expect(js).toContain("setDreamLock(true)");
+      expect(js).toContain("Boolean(st.synthesizing) || getDreamLock()");
       // 自动入梦没有点击事件，靠快轮询发现。
-      expect(html).toContain('api("api/health")');
+      expect(js).toContain('api("api/health")');
       // 尊重系统的减少动效设置。
-      expect(html).toContain("prefers-reduced-motion: reduce");
+      expect(css).toContain("prefers-reduced-motion: reduce");
     }
   });
 
@@ -589,30 +593,28 @@ describe("dreamer, scheduler & local HTTP service", () => {
     expect(opened.length).toBe(3);
   });
 
-  test("external links never pop a window from the sandboxed sidebar", () => {
-    for (const lang of ["zh", "en"] as const) {
-      const html = renderAppHtml(lang, DEFAULT_CYBER_DREAM_URL);
+  test("external links never pop a window from the sandboxed sidebar", async () => {
+    const js = await getAppJs();
 
-      // The sidebar frame has no allow-popups: window.open() there is what
-      // logged "Blocked opening ... allow-popups is not set". A popup is only
-      // attempted from a top-level page that isn't a local host.
-      expect(html).toContain("window.self !== window.top");
-      expect(html).toContain("!isEmbeddedFrame() && !isLocalHostname(location.hostname)");
-      // Desktop Wails serves the page from wails.localhost — still local, so it
-      // must go through the host instead of attempting a popup.
-      expect(html).toContain(".localhost$");
+    // The sidebar frame has no allow-popups: window.open() there is what
+    // logged "Blocked opening ... allow-popups is not set". A popup is only
+    // attempted from a top-level page that isn't a local host.
+    expect(js).toContain("window.self !== window.top");
+    expect(js).toContain("!isEmbeddedFrame() && !isLocalHostname(location.hostname)");
+    // Desktop Wails serves the page from wails.localhost — still local, so it
+    // must go through the host instead of attempting a popup.
+    expect(js).toContain(".localhost$");
 
-      // The anchor's own navigation is cancelled before anything else, so a
-      // blocked target="_blank" can never fire first and do nothing.
-      const start = html.indexOf("async function openExternal");
-      expect(start).toBeGreaterThan(-1);
-      const body = html.slice(start, start + 900);
-      expect(body.indexOf("preventDefault")).toBeGreaterThan(-1);
-      expect(body.indexOf("preventDefault")).toBeLessThan(body.indexOf("window.open"));
+    // The anchor's own navigation is cancelled before anything else, so a
+    // blocked target="_blank" can never fire first and do nothing.
+    const start = js.indexOf("async function openExternal");
+    expect(start).toBeGreaterThan(-1);
+    const body = js.slice(start, start + 900);
+    expect(body.indexOf("preventDefault")).toBeGreaterThan(-1);
+    expect(body.indexOf("preventDefault")).toBeLessThan(body.indexOf("window.open"));
 
-      // Middle-click asks for a tab too, and the same sandbox eats it.
-      expect(html).toContain('document.addEventListener("auxclick"');
-    }
+    // Middle-click asks for a tab too, and the same sandbox eats it.
+    expect(js).toContain('document.addEventListener("auxclick"');
   });
 
   test("the archived endpoint's own path counts as home, not just the origin root", async () => {
@@ -787,10 +789,17 @@ describe("dreamer, scheduler & local HTTP service", () => {
     clock = new Date(clock.getTime() + 30 * 60_000);
     expect(runtime.shouldAutoDream(clock).ready).toBe(true);
 
-    // Journal HTML includes only the manual upload action button
+    // Journal HTML & client JS include only the manual upload action button
     const html = await (await handle(new Request("http://127.0.0.1:3489/"))).text();
-    expect(html).toContain("data-upload=");
-    expect(html).not.toContain("data-delete=");
+    const cssRes = await handle(new Request("http://127.0.0.1:3489/app.css"));
+    const jsRes = await handle(new Request("http://127.0.0.1:3489/app.js"));
+    expect(cssRes.status).toBe(200);
+    expect(cssRes.headers.get("content-type")).toContain("text/css");
+    expect(jsRes.status).toBe(200);
+    expect(jsRes.headers.get("content-type")).toContain("javascript");
+    const js = await jsRes.text();
+    expect(js).toContain("[data-upload]");
+    expect(js).not.toContain("data-delete");
     // The page must carry the very token the service demands, or every panel
     // call would 403 — the failure that looks like "panel state load failed".
     expect(html).toContain(clientToken);

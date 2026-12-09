@@ -6,7 +6,7 @@ import {
   fetchWithTimeout,
 } from "./config.ts";
 import { listGatewayModels } from "./dreamer.ts";
-import { renderAppHtml } from "./ui/appHtml.ts";
+import { getAppCss, getAppJs, renderAppHtml } from "./ui/appHtml.ts";
 import { resolveUiLang } from "./ui/i18n.ts";
 import { castEmpathyVote, fetchPublicGallery } from "./uploader.ts";
 import { openExternalUrl } from "./shell.ts";
@@ -166,6 +166,28 @@ export function createServiceHandler(
           // The page's client token rides in its API URLs; keep it out of any
           // Referer header an outgoing link could send.
           "Referrer-Policy": "no-referrer",
+        },
+      });
+    }
+
+    if (method === "GET" && pathname === "/app.css") {
+      return new Response(getAppCss(), {
+        status: 200,
+        headers: {
+          "Content-Type": "text/css; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Content-Security-Policy": FRAME_CSP,
+        },
+      });
+    }
+
+    if (method === "GET" && pathname === "/app.js") {
+      return new Response(await getAppJs(), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/javascript; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Content-Security-Policy": FRAME_CSP,
         },
       });
     }
