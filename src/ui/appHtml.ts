@@ -1,4 +1,9 @@
-import { CLIENT_TOKEN_PARAM, DEFAULT_CYBER_DREAM_URL, MAX_DREAMS_PER_DAY } from "../config.ts";
+import {
+  CLIENT_TOKEN_PARAM,
+  DEFAULT_CYBER_DREAM_URL,
+  DREAM_SENSITIVITY_PRESETS,
+  MAX_DREAMS_PER_DAY,
+} from "../config.ts";
 import { UI_STRINGS, type UiLang } from "./i18n.ts";
 
 /**
@@ -958,12 +963,13 @@ export function renderAppHtml(
             <datalist id="imageModelList"></datalist>
           </div>
           <div class="field">
-            <label for="cfgMinFragments">${t.labelMinFragments}</label>
-            <input type="number" id="cfgMinFragments" min="1" max="50" />
-          </div>
-          <div class="field">
-            <label for="cfgIdleMinutes">${t.labelIdleMinutes}</label>
-            <input type="number" id="cfgIdleMinutes" min="1" max="1440" />
+            <label for="cfgSensitivity">${t.labelSensitivity}</label>
+            <select id="cfgSensitivity">
+              <option value="sensitive">${t.sensitivitySensitive}</option>
+              <option value="standard">${t.sensitivityStandard}</option>
+              <option value="sparse">${t.sensitivitySparse}</option>
+            </select>
+            <div class="meta" id="sensitivityDetail"></div>
           </div>
           <div class="field">
             <label for="cfgMaxPerDay">${t.labelMaxPerDay} (1–${MAX_DREAMS_PER_DAY})</label>
@@ -975,7 +981,6 @@ export function renderAppHtml(
           <button class="btn btn-primary" id="btnSaveConfig">${t.btnSaveConfig}</button>
           <button class="btn" id="btnRefreshModels">${t.btnRefreshModels}</button>
         </div>
-        <div class="meta" id="gateHint" style="margin-top:10px;"></div>
         <div class="field-error" id="settingsError" hidden></div>
       </div>
     </section>
@@ -991,6 +996,10 @@ export function renderAppHtml(
       // Resolved server-side from magpie's language setting; the page has no
       // picker of its own.
       const I18N = ${JSON.stringify(t)};
+
+      // The four trigger gates are one user-facing decision, so the panel only
+      // picks a preset and the page writes the numbers behind it.
+      const SENSITIVITY_PRESETS = ${JSON.stringify(DREAM_SENSITIVITY_PRESETS)};
 
       const $ = (id) => document.getElementById(id);
       let currentTab = "journal";
@@ -1375,16 +1384,46 @@ export function renderAppHtml(
         $("cfgImageModel").placeholder = defImg
           ? (I18N.modelFollowing + defImg)
           : I18N.modelBlankFollow;
-        $("cfgMinFragments").value = cfg.minFragments;
-        $("cfgIdleMinutes").value = cfg.idleMinutes;
-        $("cfgMaxPerDay").value = cfg.maxDreamsPerDay;
-        // The trace count on its own never starts a dream, so spell out every
-        // gate right under the inputs instead of leaving it to the docs.
-        $("gateHint").textContent = I18N.gateHint
+        applySensitivityChoice(cfg);
+        $("sensitivityDetail").textContent = I18N.sensitivityDetail
           .replace("{traces}", String(cfg.minFragments))
           .replace("{sessions}", String(cfg.minSessions))
           .replace("{span}", String(cfg.minSpanMinutes))
           .replace("{idle}", String(cfg.idleMinutes));
+        $("cfgMaxPerDay").value = cfg.maxDreamsPerDay;
+      }
+
+      // Normally the select holds exactly the three presets. A hand-tuned config
+      // (the gates are still settable through api/config) matches none of them,
+      // so it gets a one-off option instead of being silently snapped to the
+      // nearest preset — and picking it back to a preset is how you undo it.
+      function applySensitivityChoice(cfg) {
+        const select = $("cfgSensitivity");
+        const choice = sensitivityOf(cfg);
+        const existing = select.querySelector('option[value="custom"]');
+        if (choice === "custom" && !existing) {
+          const option = document.createElement("option");
+          option.value = "custom";
+          option.textContent = I18N.sensitivityCustom;
+          select.appendChild(option);
+        } else if (choice !== "custom" && existing) {
+          existing.remove();
+        }
+        select.value = choice;
+      }
+
+      function sensitivityOf(cfg) {
+        for (const name of Object.keys(SENSITIVITY_PRESETS)) {
+          const p = SENSITIVITY_PRESETS[name];
+          if (p.minFragments === cfg.minFragments &&
+              p.minSessions === cfg.minSessions &&
+              p.minSpanMinutes === cfg.minSpanMinutes &&
+              p.idleMinutes === cfg.idleMinutes &&
+              p.sessionGapMinutes === cfg.sessionGapMinutes) {
+            return name;
+          }
+        }
+        return "custom";
       }
 
       async function loadState() {
@@ -1765,8 +1804,9 @@ export function renderAppHtml(
             autoUploadEnabled: $("cfgAutoUpload").checked,
             textModel: $("cfgTextModel").value,
             imageModel: $("cfgImageModel").value,
-            minFragments: Number($("cfgMinFragments").value),
-            idleMinutes: Number($("cfgIdleMinutes").value),
+            // A custom selection (hand-tuned via api/config) maps to no preset,
+            // so nothing is sent and the gates stay exactly as they are.
+            ...(SENSITIVITY_PRESETS[$("cfgSensitivity").value] || {}),
             maxDreamsPerDay: Number($("cfgMaxPerDay").value),
           };
           await api("api/config", {

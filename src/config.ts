@@ -35,6 +35,71 @@ export const CLIENT_TOKEN_PARAM = "c";
 /** How high the daily auto-dream cap may go; the settings input stops where this does. */
 export const MAX_DREAMS_PER_DAY = 24;
 
+/**
+ * The four trigger gates are one decision, not four: "how easily should a dream
+ * happen?" Exposing them separately made the panel ask the user to hold a
+ * consistency they cannot see (a trace count means nothing without the session
+ * and span floors next to it). So the panel offers a single sensitivity choice
+ * and writes the gates underneath; `normalizeConfig` still accepts the
+ * individual numbers, which is what makes a hand-tuned setup possible at all.
+ */
+export type DreamSensitivity = "sensitive" | "standard" | "sparse";
+
+export interface SensitivityPreset {
+  minFragments: number;
+  minSessions: number;
+  minSpanMinutes: number;
+  idleMinutes: number;
+  sessionGapMinutes: number;
+}
+
+export const DREAM_SENSITIVITY_PRESETS: Record<DreamSensitivity, SensitivityPreset> = {
+  // Easily satisfied: one conversation that ran a few minutes is already a dream.
+  sensitive: {
+    minFragments: 5,
+    minSessions: 1,
+    minSpanMinutes: 10,
+    idleMinutes: 10,
+    sessionGapMinutes: 30,
+  },
+  standard: {
+    minFragments: 12,
+    minSessions: 2,
+    minSpanMinutes: 30,
+    idleMinutes: 15,
+    sessionGapMinutes: 30,
+  },
+  // Deliberately rare: needs several separate sittings spread over hours.
+  sparse: {
+    minFragments: 25,
+    minSessions: 3,
+    minSpanMinutes: 120,
+    idleMinutes: 30,
+    sessionGapMinutes: 45,
+  },
+};
+
+export type SensitivityChoice = DreamSensitivity | "custom";
+
+/** Which preset the current numbers came from, or `custom` once they diverge. */
+export function resolveSensitivity(cfg: SensitivityPreset): SensitivityChoice {
+  for (const key of Object.keys(DREAM_SENSITIVITY_PRESETS) as DreamSensitivity[]) {
+    const preset = DREAM_SENSITIVITY_PRESETS[key];
+    if (
+      preset.minFragments === cfg.minFragments &&
+      preset.minSessions === cfg.minSessions &&
+      preset.minSpanMinutes === cfg.minSpanMinutes &&
+      preset.idleMinutes === cfg.idleMinutes &&
+      preset.sessionGapMinutes === cfg.sessionGapMinutes
+    ) {
+      return key;
+    }
+  }
+  return "custom";
+}
+
+export const DEFAULT_SENSITIVITY: DreamSensitivity = "standard";
+
 export const DEFAULT_CONFIG: PluginConfig = {
   port: DEFAULT_PORT,
   gatewayUrl: DEFAULT_GATEWAY_URL,
@@ -42,11 +107,7 @@ export const DEFAULT_CONFIG: PluginConfig = {
   cyberDreamUrl: DEFAULT_CYBER_DREAM_URL,
   autoDreamEnabled: true,
   autoUploadEnabled: false,
-  minFragments: 5,
-  minSessions: 2,
-  minSpanMinutes: 60,
-  sessionGapMinutes: 30,
-  idleMinutes: 15,
+  ...DREAM_SENSITIVITY_PRESETS[DEFAULT_SENSITIVITY],
   maxDreamsPerDay: 1,
   textModel: "",
   imageModel: "",

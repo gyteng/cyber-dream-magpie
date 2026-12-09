@@ -44,10 +44,13 @@ export interface UiStrings {
   placeholderTextModel: string;
   labelImageModel: string;
   placeholderImageModel: string;
-  labelMinFragments: string;
-  /** Live reminder of every gate, since one number alone never triggers a dream. */
-  gateHint: string;
-  labelIdleMinutes: string;
+  labelSensitivity: string;
+  sensitivitySensitive: string;
+  sensitivityStandard: string;
+  sensitivitySparse: string;
+  sensitivityCustom: string;
+  /** Read-only summary of the gates the current choice resolves to. */
+  sensitivityDetail: string;
   labelMaxPerDay: string;
   btnSaveConfig: string;
   /** 保存成功那一刻按钮上的短文案，1.6 秒后换回 btnSaveConfig。 */
@@ -109,17 +112,19 @@ const ZH: UiStrings = {
 
   settingsTitle: "REM SLEEP & PRIVACY CONTROLS",
   autoDreamTitle: "自动入梦（Ambient REM Sleep）",
-  autoDreamDesc: "积累足够记忆碎片且空闲一段时间后，自动生成本地梦境。",
+  autoDreamDesc: "积累足够的会话轨迹并安静下来之后，自动生成本地梦境。",
   autoUploadTitle: "自动上传至 Electric Sheep 公共档案馆",
   autoUploadDesc: "默认关闭。建议先确认本地生成的梦境脱敏效果满意后再开启。",
   labelTextModel: "梦境文本模型（留空自动选轻量模型）",
   placeholderTextModel: "例如: gpt-4.1-mini / gemini-2.5-flash",
   labelImageModel: "生图模型（留空跟随 magpie 默认生图模型）",
   placeholderImageModel: "留空默认跟随 magpie 设置",
-  labelMinFragments: "触发所需最少采样次数（traces）",
-  gateHint:
-    "入梦条件（全部满足）：≥{traces} 次采样 · ≥{sessions} 个会话 · 缓冲区跨度 ≥{span} 分钟 · 空闲 ≥{idle} 分钟",
-  labelIdleMinutes: "空闲等待时间（分钟）",
+  labelSensitivity: "入梦敏感度",
+  sensitivitySensitive: "灵敏 — 一段对话、几分钟就能成梦",
+  sensitivityStandard: "标准 — 几次安静的会话之后（推荐）",
+  sensitivitySparse: "克制 — 需跨越多小时的多次会话",
+  sensitivityCustom: "自定义 — 由 api/config 独立设定",
+  sensitivityDetail: "当前：≥{traces} 次采样 · ≥{sessions} 个会话 · 跨度 ≥{span} 分钟 · 空闲 ≥{idle} 分钟",
   labelMaxPerDay: "每日自动梦境上限",
   btnSaveConfig: "保存设置",
   btnSaved: "✓ 已保存",
@@ -190,10 +195,13 @@ const EN: UiStrings = {
   placeholderTextModel: "e.g. gpt-4.1-mini / gemini-2.5-flash",
   labelImageModel: "Image model (blank = follow magpie's default image model)",
   placeholderImageModel: "Blank = follow magpie settings",
-  labelMinFragments: "Minimum sampled traces before dreaming",
-  gateHint:
-    "A dream needs all of: ≥{traces} sampled traces · ≥{sessions} conversations · ≥{span} min buffer span · ≥{idle} min idle",
-  labelIdleMinutes: "Idle wait (minutes)",
+  labelSensitivity: "Dream sensitivity",
+  sensitivitySensitive: "Sensitive — one conversation, a few minutes",
+  sensitivityStandard: "Standard — after a few quiet sessions (recommended)",
+  sensitivitySparse: "Sparse — several sessions spread over hours",
+  sensitivityCustom: "Custom — set independently via api/config",
+  sensitivityDetail:
+    "Now: ≥{traces} traces · ≥{sessions} conversations · ≥{span} min span · ≥{idle} min idle",
   labelMaxPerDay: "Daily auto-dream cap",
   btnSaveConfig: "Save settings",
   btnSaved: "✓ Saved",

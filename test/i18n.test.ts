@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
+import { DREAM_SENSITIVITY_PRESETS, resolveSensitivity } from "../src/config.ts";
 import { DreamRuntime } from "../src/scheduler.ts";
 import { createServiceHandler } from "../src/server.ts";
 import { DreamStore } from "../src/store.ts";
@@ -50,6 +51,42 @@ describe("sidebar UI i18n", () => {
     expect(en).toContain(">Homepage</a>");
     // No trailing-slash duplication when the endpoint is configured with one.
     expect(en).not.toContain('data-external="https://dreams.example.test/"');
+  });
+
+  test("the sensitivity select offers exactly the three presets", () => {
+    for (const lang of ["zh", "en"] as const) {
+      const html = renderAppHtml(lang);
+      const select = html.match(/<select id="cfgSensitivity">([\s\S]*?)<\/select>/)?.[1] ?? "";
+      const values = [...select.matchAll(/value="([a-z]+)"/g)].map((m) => m[1]);
+      expect(values).toEqual(["sensitive", "standard", "sparse"]);
+      // The custom option is added at runtime only when the config matches no preset.
+      expect(select).not.toContain('value="custom"');
+      expect(html).toContain('id="sensitivityDetail"');
+    }
+  });
+
+  test("every preset resolves back to itself, and a hybrid config to custom", () => {
+    for (const name of Object.keys(DREAM_SENSITIVITY_PRESETS) as Array<
+      keyof typeof DREAM_SENSITIVITY_PRESETS
+    >) {
+      const preset = DREAM_SENSITIVITY_PRESETS[name];
+      expect(resolveSensitivity({ ...preset })).toBe(name);
+      // Denser presets must be strictly harder to satisfy on every gate.
+      expect(preset.minFragments).toBeGreaterThan(0);
+      expect(preset.minSessions).toBeGreaterThan(0);
+    }
+    const ordered = ["sensitive", "standard", "sparse"] as const;
+    for (let i = 1; i < ordered.length; i++) {
+      const looser = DREAM_SENSITIVITY_PRESETS[ordered[i - 1]!];
+      const tighter = DREAM_SENSITIVITY_PRESETS[ordered[i]!];
+      expect(tighter.minFragments).toBeGreaterThan(looser.minFragments);
+      expect(tighter.minSessions).toBeGreaterThanOrEqual(looser.minSessions);
+      expect(tighter.minSpanMinutes).toBeGreaterThan(looser.minSpanMinutes);
+      expect(tighter.idleMinutes).toBeGreaterThanOrEqual(looser.idleMinutes);
+    }
+
+    const hybrid = { ...DREAM_SENSITIVITY_PRESETS.standard, minSpanMinutes: 45 };
+    expect(resolveSensitivity(hybrid)).toBe("custom");
   });
 
   test("language resolution: bridge query wins, magpie settings next", () => {

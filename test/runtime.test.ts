@@ -7,7 +7,9 @@ import {
   CLIENT_AUTH_VALUE,
   CLIENT_TOKEN_PARAM,
   DEFAULT_CYBER_DREAM_URL,
+  DREAM_SENSITIVITY_PRESETS,
   MAX_DREAMS_PER_DAY,
+  resolveSensitivity,
 } from "../src/config.ts";
 import { renderAppHtml } from "../src/ui/appHtml.ts";
 import { parseDreamConceptJson, synthesizeDream } from "../src/dreamer.ts";
@@ -842,9 +844,12 @@ describe("dreamer, scheduler & local HTTP service", () => {
     const store = new DreamStore(dir);
     // Nothing was invented for the old row, and the new knobs defaulted in.
     expect(store.getFragments()[0]?.samples).toBeUndefined();
+    // The gates default to the `standard` sensitivity preset, not to loose numbers.
+    expect(store.getConfig().minFragments).toBe(DREAM_SENSITIVITY_PRESETS.standard.minFragments);
     expect(store.getConfig().minSessions).toBe(2);
-    expect(store.getConfig().minSpanMinutes).toBe(60);
+    expect(store.getConfig().minSpanMinutes).toBe(30);
     expect(store.getConfig().sessionGapMinutes).toBe(30);
+    expect(resolveSensitivity(store.getConfig())).toBe("standard");
 
     const folded = store.recordFragment({
       agent: "codex",
