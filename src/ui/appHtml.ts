@@ -390,6 +390,80 @@ export function renderAppHtml(
     .img-link:focus-visible img {
       filter: brightness(1.07);
     }
+    /* The plate opens its details in place. A page inside magpie web's frame
+       is sandboxed with allow-scripts only, so no link in it can open a tab at
+       all — the details come to the reader instead of the reader leaving. */
+    button.img-link {
+      padding: 0;
+      border: 0;
+      background: none;
+      font: inherit;
+      color: inherit;
+      cursor: zoom-in;
+    }
+    .sheet {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: grid;
+      place-items: center;
+      padding: 14px;
+      background: rgba(4, 6, 10, 0.78);
+      backdrop-filter: blur(2px);
+    }
+    .sheet-card {
+      width: min(460px, 100%);
+      max-height: calc(100vh - 28px);
+      overflow: auto;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+    }
+    .sheet-card > img {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #04060a;
+    }
+    .sheet-body {
+      padding: 12px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .sheet-facts {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    .sheet-fact {
+      display: grid;
+      grid-template-columns: 84px 1fr;
+      gap: 8px;
+    }
+    .sheet-fact > span:first-child { color: var(--muted); }
+    .sheet-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 2px;
+    }
+    .sheet-close {
+      border: 1px solid var(--line);
+      background: none;
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 4px 9px;
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .sheet-close:hover { color: var(--fg); border-color: var(--muted); }
     .badge-row {
       position: absolute;
       top: 8px;
@@ -600,6 +674,21 @@ export function renderAppHtml(
     </header>
 
     <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <div id="sheet" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetMonologue">
+      <div class="sheet-card">
+        <img id="sheetImg" alt="" />
+        <div class="sheet-body">
+          <p class="monologue" id="sheetMonologue"></p>
+          <p class="trigger" id="sheetTrigger"></p>
+          <div class="sheet-facts" id="sheetFacts"></div>
+          <div class="sheet-foot">
+            <a class="btn" id="sheetSite" target="_blank" rel="noopener" hidden>${t.sheetOpenSite}</a>
+            <button class="sheet-close" id="sheetClose" type="button">${t.sheetClose}</button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <section id="view-journal">
       <div class="telemetry">
@@ -885,6 +974,50 @@ export function renderAppHtml(
           .replace(/"/g, "&quot;");
       }
 
+      // What a plate's details are made of, by data-detail key ("d:<id>" for a
+      // local dream, "s:<code>" for a specimen). Rendering fills it in, the
+      // sheet reads it back — no second fetch, and nothing to leave the page
+      // for on the way.
+      const details = new Map();
+
+      function factRow(label, value) {
+        if (!value) return "";
+        return (
+          '<div class="sheet-fact"><span>' + escapeHtml(label) + "</span><span>" + escapeHtml(value) + "</span></div>"
+        );
+      }
+
+      function openSheet(key) {
+        const d = details.get(key);
+        if (!d) return;
+        const img = $("sheetImg");
+        img.src = d.img;
+        img.alt = d.alt || "";
+        $("sheetMonologue").textContent = d.monologue ? "\u201c" + d.monologue + "\u201d" : "";
+        $("sheetTrigger").textContent = d.trigger || "";
+        $("sheetFacts").innerHTML =
+          factRow(I18N.sheetStyle, d.style) +
+          factRow(I18N.sheetLucidity, d.lucidity) +
+          factRow(I18N.sheetDreamer, d.dreamer) +
+          factRow(I18N.sheetTraces, d.traces);
+        const site = $("sheetSite");
+        if (d.site) {
+          site.hidden = false;
+          site.href = d.site;
+          site.dataset.external = d.site;
+        } else {
+          site.hidden = true;
+          site.removeAttribute("href");
+          delete site.dataset.external;
+        }
+        $("sheet").hidden = false;
+        $("sheetClose").focus();
+      }
+
+      function closeSheet() {
+        $("sheet").hidden = true;
+      }
+
       function renderDreams(dreams) {
         const grid = $("dreamGrid");
         const empty = $("dreamEmpty");
@@ -901,10 +1034,22 @@ export function renderAppHtml(
             : "";
           const imgTag =
             '<img src="api/images/' + encodeURIComponent(d.id) + '" alt="Dream ' + escapeHtml(d.id) + '" loading="lazy" />';
-          // Uploaded dreams open their public specimen page; local-only ones are not links.
-          const media = d.specimenUrl
-            ? '<a class="img-link" href="' + escapeHtml(d.specimenUrl) + '" data-external="' + escapeHtml(d.specimenUrl) + '" target="_blank" rel="noopener">' + imgTag + '</a>'
-            : imgTag;
+          const detailKey = "d:" + d.id;
+          details.set(detailKey, {
+            img: "api/images/" + encodeURIComponent(d.id),
+            alt: "Dream " + d.id,
+            monologue: d.dreamMonologue,
+            trigger: d.triggerFragment,
+            style: d.styleName,
+            lucidity: Math.round(Number(d.lucidity || 0) * 100) + "%",
+            dreamer: [d.dreamerClient, d.dreamerModel].filter(Boolean).join(" · "),
+            traces: d.fragmentCount ? String(d.fragmentCount) : "",
+            site: d.specimenUrl || "",
+          });
+          // The plate opens its details in place — uploaded from here or not.
+          const media =
+            '<button type="button" class="img-link" data-detail="' + escapeHtml(detailKey) +
+            '" aria-label="' + escapeHtml(d.dreamMonologue || detailKey) + '">' + imgTag + "</button>";
           const canUpload = !d.specimenUrl && (stateClass === "local" || stateClass === "failed");
           const actions = canUpload
             ? \`<div class="card-actions" style="margin-top:4px;"><button class="btn" data-upload="\${escapeHtml(d.id)}">\${escapeHtml(I18N.btnUpload)}</button></div>\`
@@ -1087,10 +1232,22 @@ export function renderAppHtml(
             const detailUrl = s.detail_url || "";
             const imgTag =
               '<img src="' + imgSrc + '" data-fallback="' + escapeHtml(fullSrc) + '" alt="' + escapeHtml(code) + '" loading="lazy" />';
-            // The plate links to its public specimen page, e.g. /specimen/33edba3d
-            const media = detailUrl
-              ? '<a class="img-link" href="' + escapeHtml(detailUrl) + '" data-external="' + escapeHtml(detailUrl) + '" target="_blank" rel="noopener">' + imgTag + '</a>'
-              : imgTag;
+            const detailKey = "s:" + code;
+            details.set(detailKey, {
+              img: imgSrc,
+              alt: code,
+              monologue: s.dream_monologue,
+              trigger: s.trigger_fragment,
+              lucidity: Number.isFinite(Number(s.lucidity))
+                ? Math.round(Number(s.lucidity) * 100) + "%"
+                : "",
+              dreamer: [s.dreamer_client, s.dreamer_model].filter(Boolean).join(" · "),
+              traces: "",
+              site: detailUrl,
+            });
+            const media =
+              '<button type="button" class="img-link" data-detail="' + escapeHtml(detailKey) +
+              '" aria-label="' + escapeHtml(s.dream_monologue || code) + '">' + imgTag + "</button>";
             return \`
               <article class="card">
                 <div class="img-wrap">
@@ -1197,13 +1354,13 @@ export function renderAppHtml(
         btn.setAttribute("aria-label", I18N.empathyLabel + (count > 0 ? " " + count : ""));
       }
 
-      // The sidebar is a sandboxed iframe WITHOUT allow-popups. That blocks two
-      // things, not one: a plain target="_blank" navigation, and window.open()
-      // — the latter is what logs "Blocked opening ... allow-popups is not
-      // set". So a popup is only ever attempted from a top-level page (a real
-      // browser tab on remote magpie web); everywhere else, including the
-      // desktop Wails webview serving from wails.localhost, the click goes
-      // straight to the host, which opens the OS browser.
+      // Where the click may open its own tab is decided by the hostname, not by
+      // whether we're framed: magpie web also frames this page, and its frame
+      // does allow popups. The desktop sidebar loads from a local host
+      // (wails.localhost, or 127.0.0.1 when run standalone) and has no
+      // allow-popups at all — a popup attempt there only logs the sandbox
+      // error the user reads as a failure. So local hosts go straight to the
+      // host process, everything else tries a tab and falls back to it.
       function isLocalHostname(host) {
         return (
           !host ||
@@ -1215,12 +1372,25 @@ export function renderAppHtml(
         );
       }
 
-      function isEmbeddedFrame() {
+      // Whether this document may open a popup at all, asked of the browser
+      // rather than guessed at. magpie's plugin frames are sandboxed with
+      // allow-scripts only, so popups are off — and an attempt there returns null *and* logs
+      // "Blocked opening ... allow-popups is not set", which reads to the user
+      // as a failure. No API to ask (old WebKit): assume allowed and find out.
+      function popupsAllowed() {
         try {
-          return window.self !== window.top;
+          const policy = document.permissionsPolicy || document.featurePolicy;
+          if (!policy || typeof policy.allowsFeature !== "function") return true;
+          if (policy.allowsFeature("popups") === false) return false;
         } catch {
-          // Cross-origin ancestor: reading window.top threw, so we are framed.
-          return true;
+          return false;
+        }
+        try {
+          // A sandbox without allow-same-origin has an opaque origin, and an
+          // opaque origin can never open a browsing context.
+          return location.origin !== "null";
+        } catch {
+          return false;
         }
       }
 
@@ -1236,7 +1406,7 @@ export function renderAppHtml(
         // target="_blank" fire before we decide does nothing except log the
         // sandbox error the user sees as a failure.
         if (ev && ev.cancelable) ev.preventDefault();
-        if (!isEmbeddedFrame() && !isLocalHostname(location.hostname)) {
+        if (!isLocalHostname(location.hostname) && popupsAllowed()) {
           try {
             const opened = window.open(targetUrl, "_blank", "noopener,noreferrer");
             if (opened) return;
@@ -1254,6 +1424,25 @@ export function renderAppHtml(
           showToast(I18N.msgOpenFail + err.message, "error");
         }
       }
+
+      // A plate opens its own details, which asks nothing of the browser — so
+      // it works even where no tab can be opened at all.
+      document.addEventListener("click", (ev) => {
+        const node = ev.target;
+        if (!node || typeof node.closest !== "function") return;
+        const plate = node.closest("[data-detail]");
+        if (!plate) return;
+        ev.preventDefault();
+        openSheet(plate.dataset.detail);
+      });
+
+      $("sheetClose").addEventListener("click", closeSheet);
+      $("sheet").addEventListener("click", (ev) => {
+        if (ev.target === $("sheet")) closeSheet();
+      });
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && !$("sheet").hidden) closeSheet();
+      });
 
       document.addEventListener("click", (ev) => {
         const targetUrl = externalTargetOf(ev);

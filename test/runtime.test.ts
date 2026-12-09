@@ -390,18 +390,51 @@ describe("dreamer, scheduler & local HTTP service", () => {
     expect(opened.length).toBe(3);
   });
 
-  test("external links never pop a window from the sandboxed sidebar", () => {
+  test("a plate opens its own details, asking nothing of the browser", () => {
+    for (const lang of ["zh", "en"] as const) {
+      const html = renderAppHtml(lang, DEFAULT_CYBER_DREAM_URL);
+      // The sheet is part of the page: a sandboxed frame cannot open a tab, so
+      // the details have to come to the reader instead.
+      expect(html).toContain('id="sheet"');
+      expect(html).toContain("function openSheet(");
+      expect(html).toContain("function closeSheet(");
+      expect(html).toContain('document.addEventListener("keydown"');
+
+      // Plates are buttons carrying a detail key — never a target="_blank"
+      // anchor that the sandbox would silently swallow.
+      expect(html).toContain('class="img-link" data-detail="');
+      expect(html).not.toContain('class="img-link" href=');
+
+      // The public specimen page stays reachable from inside the sheet, where
+      // a reader who can open tabs still gets one.
+      expect(html).toContain('id="sheetSite"');
+      expect(html).toContain('document.addEventListener("click", (ev) => {');
+    }
+  });
+
+  test("external links pop a tab off a local host, open the OS browser on one", () => {
     for (const lang of ["zh", "en"] as const) {
       const html = renderAppHtml(lang, DEFAULT_CYBER_DREAM_URL);
 
-      // The sidebar frame has no allow-popups: window.open() there is what
-      // logged "Blocked opening ... allow-popups is not set". A popup is only
-      // attempted from a top-level page that isn't a local host.
-      expect(html).toContain("window.self !== window.top");
-      expect(html).toContain("!isEmbeddedFrame() && !isLocalHostname(location.hostname)");
-      // Desktop Wails serves the page from wails.localhost — still local, so it
-      // must go through the host instead of attempting a popup.
+      // Desktop Wails serves the page from wails.localhost, and the sidebar
+      // frame has no allow-popups: window.open() there is what logged "Blocked
+      // opening ... allow-popups is not set", so a local host must go straight
+      // to the host process instead of attempting one.
       expect(html).toContain(".localhost$");
+      expect(html).toContain("if (!isLocalHostname(location.hostname) && popupsAllowed())");
+
+      // magpie web frames the page with `sandbox="allow-scripts"`, where a
+      // popup attempt is dead on arrival *and* logs "Blocked opening ...
+      // allow-popups is not set". Ask the browser instead of trying and hoping:
+      // feature policy first, then the opaque origin that a sandbox without
+      // allow-same-origin always has.
+      expect(html).toContain("allowsFeature(\"popups\")");
+      expect(html).toContain('location.origin !== "null"');
+
+      // Gating on being top-level (window.self !== window.top) is wrong: the
+      // frame's permission is what decides, not its nesting.
+      expect(html).not.toContain("window.self !== window.top");
+      expect(html).not.toContain("frameElement");
 
       // The anchor's own navigation is cancelled before anything else, so a
       // blocked target="_blank" can never fire first and do nothing.

@@ -370,8 +370,11 @@ export function createServiceHandler(
         if (target.origin !== archive.origin || !(isArchiveHome || isSpecimenPage)) {
           return jsonResponse({ error: "Disallowed link" }, 400);
         }
-        openUrl(target.toString());
-        return jsonResponse({ ok: true, url: target.toString() });
+        // Report the hand-off honestly: a page that asked the host to open a
+        // link should be able to say so when the OS refused, instead of
+        // pretending the click worked.
+        const opened = openUrl(target.toString());
+        return jsonResponse({ ok: opened, url: target.toString() }, opened ? 200 : 502);
       } catch (err) {
         return jsonResponse({ error: err instanceof Error ? err.message : "Invalid URL" }, 400);
       }
