@@ -1,6 +1,6 @@
 {
   "name": "cyber-dream-magpie",
-  "version": "0.1.9",
+  "version": "0.1.8",
   "description": "Cyberpunk subconscious dream journal & ambient REM sleep plugin for magpie",
   "type": "module",
   "license": "MIT",

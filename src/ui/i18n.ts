@@ -51,13 +51,6 @@ export interface UiStrings {
   btnUpload: string;
   btnOriginal: string;
 
-  sheetOpenSite: string;
-  sheetClose: string;
-  sheetStyle: string;
-  sheetLucidity: string;
-  sheetDreamer: string;
-  sheetTraces: string;
-
   msgDreaming: string;
   msgDreamDone: string;
   msgDreamFail: string;
@@ -120,13 +113,6 @@ const ZH: UiStrings = {
   btnArchiveLink: "档案",
   btnUpload: "↑ 上传至 Electric Sheep",
   btnOriginal: "↓ 原图",
-
-  sheetOpenSite: "在原站打开 ↗",
-  sheetClose: "关闭",
-  sheetStyle: "风格",
-  sheetLucidity: "清醒度",
-  sheetDreamer: "梦境者",
-  sheetTraces: "记忆碎片",
 
   msgDreaming: "正在通过 magpie 网关合成赛博梦境与图像，请稍候 10–30 秒…",
   msgDreamDone: "新梦境已归档至本地日记。",
@@ -193,13 +179,6 @@ const EN: UiStrings = {
   btnArchiveLink: "Archive",
   btnUpload: "↑ Upload to Electric Sheep",
   btnOriginal: "↓ Original",
-
-  sheetOpenSite: "Open on the site ↗",
-  sheetClose: "Close",
-  sheetStyle: "Style",
-  sheetLucidity: "Lucidity",
-  sheetDreamer: "Dreamer",
-  sheetTraces: "Memory traces",
 
   msgDreaming: "Synthesizing a cyber dream through the magpie gateway, 10–30s…",
   msgDreamDone: "New dream archived to the local journal.",
