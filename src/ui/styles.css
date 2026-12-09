@@ -10,6 +10,9 @@
   --amber: #f5a623;
   --danger: #f87171;
   --toast-bg: rgba(14, 19, 27, 0.92);
+  /* Opaque enough that a plate scrolled underneath never shows through the
+     pinned header's text, translucent enough that the blur still reads. */
+  --header-bg: rgba(7, 9, 13, 0.82);
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 }
@@ -25,6 +28,7 @@ html[data-theme="light"] {
   --amber: #b45309;
   --danger: #dc2626;
   --toast-bg: rgba(255, 255, 255, 0.94);
+  --header-bg: rgba(244, 246, 248, 0.82);
 }
 * { box-sizing: border-box; }
 /* Reserve the vertical scrollbar track permanently, so a tab that grows
@@ -57,17 +61,38 @@ body {
 .wrap {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 18px 20px 40px;
+  /* The top inset lives on the header instead (see below), which keeps the
+     resting layout identical while letting the bar carry its own padding
+     once it is pinned. */
+  padding: 6px 20px 40px;
 }
+/* The header is the only way between the three views, and the journal runs
+   long enough to lose it — so it stays pinned to the top of the panel and
+   the cards scroll underneath. The blurred band is what makes that work: a
+   transparent bar would leave plate edges cutting through the tabs. */
 header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 14px;
+  /* Cancel the wrap's side padding so the band reaches both edges, while
+     the brand and tabs inside keep their original alignment. */
+  margin: 0 -20px 16px;
+  padding: 12px 20px;
   border-bottom: 1px solid var(--line);
-  margin-bottom: 16px;
+  background: var(--header-bg);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  backdrop-filter: blur(14px) saturate(1.15);
+}
+/* Whatever the platform cannot blur still gets a solid band underneath, so
+   the text never sits on top of an image. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html:not([data-theme="light"]) header { background: #07090d; }
+  html[data-theme="light"] header { background: #f4f6f8; }
 }
 .brand {
   display: flex;
@@ -96,6 +121,22 @@ header {
   font-size: 11px;
   color: var(--muted);
   font-family: var(--mono);
+}
+/* A pinned bar may only be as tall as it is worth: in the sidebar the brand
+   block would otherwise wrap to four lines and hold a third of the panel
+   hostage for as long as the page is scrolled. */
+.brand > div { min-width: 0; }
+@media (max-width: 520px) {
+  header { padding: 9px 20px; gap: 8px; }
+  .brand small { display: none; }
+  .brand h1 {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Three tabs have to share one row here; at the default padding they
+     overflow by a few pixels and wrap, doubling the pinned bar. */
+  .tabs .btn { padding: 5px 9px; font-size: 12px; }
 }
 .tabs {
   display: flex;
@@ -145,11 +186,13 @@ a.btn,
 .brand-link:hover h1 {
   color: var(--accent);
 }
-/* Narrow sidebar: the tabs take the first row, so the divider would dangle
-   at the end of it. Drop it and right-align the exit link instead. */
+/* Narrow sidebar: the tabs take their own row, so the divider would dangle
+   at the end of the brand row. Drop it. The separate exit link goes too —
+   the title above it is already an anchor to the same page, and at this
+   width that duplicate would cost the pinned header a whole extra row. */
 @media (max-width: 430px) {
   .nav-sep { display: none; }
-  .nav .link-out { margin-left: auto; }
+  .nav .link-out { display: none; }
 }
 button, input, select {
   font: inherit;
@@ -362,6 +405,21 @@ button, input, select {
   justify-content: space-between;
   gap: 6px;
   pointer-events: none;
+}
+/* A badge that only exists on demand: the specimen code is a handle for the
+   curious, not a stamp on every plate, so it stays out of the way until the
+   plate is hovered or focused. Touch screens have no hover, so there it is
+   simply always visible rather than unreachable. */
+.badge-row.is-hover-only {
+  opacity: 0;
+  transition: opacity .15s ease-out;
+}
+.img-wrap:hover .badge-row.is-hover-only,
+.img-wrap:focus-within .badge-row.is-hover-only {
+  opacity: 1;
+}
+@media (hover: none) {
+  .badge-row.is-hover-only { opacity: 1; }
 }
 .badge {
   font-family: var(--mono);

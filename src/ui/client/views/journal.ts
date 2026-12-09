@@ -52,6 +52,13 @@ function buildDreamCard(d: LocalDream): HTMLElement {
 
   const canUpload = !d.specimenUrl && (stateClass === "local" || stateClass === "failed");
 
+  // "approved" is the resting state of nearly every dream that made it to
+  // the archive, so a plate that says so on every card carries no signal at
+  // all — it just puts a stamp on the picture. The corner badge is reserved
+  // for states that ask for something: not uploaded yet, in flight, failed,
+  // or curated. An approved dream shows nothing and lets the image breathe.
+  const showBadge = stateClass !== "approved";
+
   return h(
     "article",
     { className: "card" },
@@ -59,14 +66,16 @@ function buildDreamCard(d: LocalDream): HTMLElement {
       "div",
       { className: "img-wrap" },
       media,
-      h(
-        "div",
-        { className: "badge-row" },
-        h("span", {
-          className: `badge ${stateClass}`,
-          text: stateClass.toUpperCase(),
-        }),
-      ),
+      showBadge
+        ? h(
+            "div",
+            { className: "badge-row" },
+            h("span", {
+              className: `badge ${stateClass}`,
+              text: stateClass.toUpperCase(),
+            }),
+          )
+        : null,
     ),
     h(
       "div",

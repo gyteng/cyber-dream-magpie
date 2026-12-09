@@ -137,7 +137,14 @@ function buildGalleryCard(s: PublicSpecimen): HTMLElement {
       "div",
       { className: "img-wrap" },
       media,
-      h("div", { className: "badge-row" }, h("span", { className: "badge", text: code })),
+      // The specimen code is a lookup handle, not a label anyone reads at a
+      // glance: it waits in the corner and only steps forward on hover (or
+      // keyboard focus), so the plate itself stays the only thing in view.
+      h(
+        "div",
+        { className: "badge-row is-hover-only" },
+        h("span", { className: "badge", text: code }),
+      ),
     ),
     h(
       "div",
