@@ -1446,9 +1446,15 @@ export function renderAppHtml(
           // one place; a click that already locked the button is never undone
           // by a status snapshot taken before it.
           applyDreaming(Boolean(st.synthesizing) || dreamLock);
-          $("nextHint").textContent = st.nextEligibleAt
-            ? (I18N.nextHintPrefix + formatLocalStamp(st.nextEligibleAt))
+          // A failed synthesis keeps every gate satisfied, so say out loud that
+          // the automatic retry is backing off — one toast is not enough to
+          // explain a panel that looks ready but never fires.
+          const retryNote = st.failureStreak
+            ? I18N.retryHint.replace("{n}", String(st.failureStreak))
             : "";
+          $("nextHint").textContent = (st.nextEligibleAt
+            ? (I18N.nextHintPrefix + formatLocalStamp(st.nextEligibleAt))
+            : "") + retryNote;
           // Status polls every 15s; announce a given error once, not every time.
           if (st.lastError) {
             if (st.lastError !== shownStateError) {

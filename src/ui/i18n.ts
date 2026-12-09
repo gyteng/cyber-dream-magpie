@@ -24,6 +24,7 @@ export interface UiStrings {
   btnClearFragments: string;
   fragEmpty: string;
   nextHintPrefix: string;
+  retryHint: string;
 
   filterLatest: string;
   filterFeatured: string;
@@ -97,6 +98,7 @@ const ZH: UiStrings = {
   btnClearFragments: "清空缓冲",
   fragEmpty: "当前缓冲区为空。已过滤密钥、路径与原始代码。",
   nextHintPrefix: "下次入梦窗口：",
+  retryHint: " · 已连续失败 {n} 次，自动重试正在退避",
 
   filterLatest: "最新",
   filterFeatured: "精选",
@@ -172,6 +174,7 @@ const EN: UiStrings = {
   btnClearFragments: "Clear Buffer",
   fragEmpty: "The buffer is empty. Keys, paths and raw code are filtered out before anything is stored.",
   nextHintPrefix: "Next REM window: ",
+  retryHint: " · {n} failed attempts, backing off",
 
   filterLatest: "Latest",
   filterFeatured: "Featured",

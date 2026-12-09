@@ -15,7 +15,7 @@
   - **直达主站入口**：header 右侧有通往 `cyberDreamUrl` 主站首页的外链，复用沙箱外链兜底逻辑交给系统浏览器打开。
   - 同时兼容桌面端 Wails 窗口（`frame-ancestors * wails:`）与 `magpie web` 远程反代。
 - **隐私优先设计**：
-  - 钩子 `onRequest` 完全透传（返回 `undefined`），零改写、不拖慢主对话；`onResponse` 仅做 `<5ms` 的非阻塞脱敏采样（剥离代码段、API Key、JWT、邮箱、URL、IP、绝对路径）。
+  - 钩子 `onRequest` 完全透传（返回 `undefined`），零改写、不拖慢主对话；`onResponse` 只做脱敏采样（剥离代码段、API Key、JWT、邮箱、URL、IP、绝对路径），全程无阻塞 IO：采样进内存即返回，落盘在 250ms 内合并成一次写入，且只写缓冲区文件（实测单次采样 ~0.04ms，而 v0.1.x 每次都会同步重写整份 ~470KB 的 `state.json`）。
   - 仅观测 `origin === "local" || origin === "magpie-key"` 且过滤掉 subagent 与插件自身梦境合成请求（防死循环）。
   - **默认仅本地入梦（`autoUploadEnabled: false`）**，确认脱敏效果满意后再手动开启自动上传。
 - **遵循 `cyber-dream` API 契约**：
@@ -44,6 +44,13 @@
 `sessionMaxMinutes` 不属于敏感度预设——它是会话结构的上限（默认 60 分钟，可经 `api/config` 调整），不随预设变化。
 
 下拉框下方有只读的一行，显示当前实际生效的数字。若用 `api/config` 手动调过其中某一项，面板会临时多出一个「自定义」选项而不是把数字悄悄吸附到最近的预设；重新选回任一预设即可覆盖回去。合成提示词同样按会话分层：每条会话最多给出标题 + 2 条 `↳` 子行，总计最多 8 个会话 / 16 行，并要求模型提炼共同线索而不是逐行复述。
+
+## 运行时韧性
+
+- **两个文件，两种写频**：`fragments.json` 只在采样时写（缓冲区 ≤64 条会话，几十 KB），`state.json` 只在入梦/上传状态/改配置时写（梦境日记，含 1.6KB 的 `imagePrompt`）。缓冲写入按 250ms 合并——工具循环一秒回五次也只落一次盘；插件卸载/重载时 `runtime.stop()` 会强制落盘。
+- **采样周期代次**：每次入梦消费缓冲区时 `generation` 加一；`state.json` 与 `fragments.json` 都记录自己的 `mtime:size` 指纹，发现被另一个进程写过就先合并再写。这样插件重载时旧 host 还没退出的那一两秒里，两边不会互相覆盖，已入梦的碎片也不会被旧进程「复活」。
+- **合成失败退避**：连续失败按 1m → 2m → 4m… 退避，上限 30 分钟；退避期间 `nextEligibleAt` 指向重试时刻，面板上也会写明「已连续失败 N 次」。任何一次成功（自动或手动）都会清零。否则门槛一直满足，坏掉的配置会每分钟烧掉一次文本 + 一次生图请求。
+- **数据目录唯一**：`server()` 入口拿得到 magpie 的插件目录，网关钩子拿不到。前者会把目录记进 `~/.cyber-dream-magpie-dir`，后者读它；万一钩子先到、先把 runtime 建在了 home 兜底目录，宿主启动时会把整个目录搬到正确位置再继续。
 
 ## 安装到 magpie
 
@@ -84,7 +91,7 @@ bun run dev
 │   ├── dreamer.ts      # 调用 magpie 本地网关合成梦境文本与图像
 │   ├── uploader.ts     # Electric Sheep API 客户端（自动签发 Key、403 重试、标本馆与共鸣）
 │   ├── scheduler.ts    # 会话数 + 时间跨度 + 空闲 + 每日上限 REM 调度器
-│   ├── store.ts        # 本地状态与梦境图像持久化
+│   ├── store.ts        # 本地持久化：fragments.json（热路径）+ state.json（冷路径），跨进程合并
 │   ├── server.ts       # 本地 Bun HTTP 服务与严格 CSP
 │   └── ui/appHtml.ts   # Voight-Kampff 终端前端页面
 └── test/               # Bun 自动化测试套件

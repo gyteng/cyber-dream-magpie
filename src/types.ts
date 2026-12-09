@@ -57,6 +57,11 @@ export interface MemoryFragment {
   deltas?: string[];
   /** Fingerprint of the most recent request query, used to ignore tool loops. */
   lastQueryFp?: string;
+  /**
+   * Dreaming cycle this trace was observed in; bumped when a dream consumes the
+   * buffer. Absent means cycle 0 (rows written before cycles existed).
+   */
+  generation?: number;
 }
 
 export type UploadState = "local" | "pending" | "approved" | "featured" | "failed";
@@ -94,6 +99,10 @@ export interface RuntimeStatus {
   running: boolean;
   synthesizing: boolean;
   lastError: string | null;
+  /** Consecutive failed automatic syntheses (0 = healthy). */
+  failureStreak: number;
+  /** When the backoff lets the next automatic attempt run, if one is pending. */
+  nextRetryAt: string | null;
   lastActivityAt: string | null;
   lastDreamAt: string | null;
   todayDreamCount: number;

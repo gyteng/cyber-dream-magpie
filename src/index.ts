@@ -1,7 +1,8 @@
+import path from "node:path";
 import { DEFAULT_PORT, discoverGatewayUrl, resolveDataDir } from "./config.ts";
 import { DreamRuntime, getSharedRuntime, setSharedRuntime } from "./scheduler.ts";
 import { startLocalService } from "./server.ts";
-import { DreamStore } from "./store.ts";
+import { DreamStore, moveStoreData } from "./store.ts";
 
 interface MagpiePluginInput {
   directory?: string;
@@ -102,13 +103,22 @@ async function startCyberDreamPlugin(
   input?: MagpiePluginInput,
   options?: Record<string, unknown>,
 ): Promise<Record<string, never>> {
-  const dataDir = resolveDataDir(input?.directory);
+  const dataDir = path.resolve(resolveDataDir(input?.directory));
   const discoveredGateway = discoverGatewayUrl(input?.directory);
 
   const rawPort = Number(options?.port);
   const port = Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535 ? rawPort : DEFAULT_PORT;
 
   let runtime = getSharedRuntime();
+  if (runtime && path.resolve(runtime.store.dataDir) !== dataDir) {
+    // A gateway response got here first and created the runtime without knowing
+    // magpie's plugin directory (it can only fall back to the home dir). Move
+    // what it recorded into the directory the host just told us about, instead
+    // of either adopting the wrong place or dropping those samples.
+    runtime.stop();
+    moveStoreData(runtime.store.dataDir, dataDir);
+    runtime = null;
+  }
   if (!runtime) {
     const store = new DreamStore(dataDir, {
       gatewayUrl: discoveredGateway,

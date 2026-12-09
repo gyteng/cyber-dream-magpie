@@ -211,14 +211,44 @@ export function discoverMagpieLanguage(magpieDir?: string): string {
   return typeof raw?.lang === "string" ? raw.lang.trim() : "";
 }
 
+/**
+ * Where the host said this plugin's data lives, as a last-resort pointer.
+ *
+ * `server()` is handed magpie's plugin directory; `onResponse` is not. If a
+ * gateway response arrives before the host boots the service, the buffer would
+ * otherwise be born in the fallback home directory and the two entry points
+ * would disagree about where "the plugin's state" is. Recording the answer lets
+ * whichever entry point runs second find the same directory.
+ */
+const DATA_DIR_POINTER = path.join(os.homedir(), ".cyber-dream-magpie-dir");
+
+function rememberDataDir(dataDir: string): void {
+  try {
+    fs.writeFileSync(DATA_DIR_POINTER, dataDir, "utf8");
+  } catch {
+    // A missing pointer only costs an extra relocation on the next start.
+  }
+}
+
+function readDataDirPointer(): string | null {
+  try {
+    const recorded = fs.readFileSync(DATA_DIR_POINTER, "utf8").trim();
+    return recorded && path.isAbsolute(recorded) ? recorded : null;
+  } catch {
+    return null;
+  }
+}
+
 export function resolveDataDir(magpieDir?: string): string {
   if (process.env.CYBER_DREAM_DATA_DIR) {
     return path.resolve(process.env.CYBER_DREAM_DATA_DIR);
   }
   if (magpieDir) {
-    return path.join(magpieDir, "plugins-data", "cyber-dream-magpie");
+    const dataDir = path.join(magpieDir, "plugins-data", "cyber-dream-magpie");
+    rememberDataDir(dataDir);
+    return dataDir;
   }
-  return path.join(os.homedir(), ".cyber-dream-magpie");
+  return readDataDirPointer() ?? path.join(os.homedir(), ".cyber-dream-magpie");
 }
 
 export function normalizeConfig(

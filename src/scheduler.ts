@@ -13,6 +13,17 @@ export interface SchedulerDeps {
 
 /** How often the runtime re-asks the archive about specimens stuck at `pending`. */
 const STATUS_POLL_INTERVAL_MS = 5 * 60_000;
+/**
+ * Backoff after a failed synthesis: 1m, 2m, 4m … capped at half an hour.
+ *
+ * Without this the trigger gates stayed satisfied after a failure, so the next
+ * 60-second tick re-ran the whole thing — listGatewayModels, a chat completion,
+ * an image generation — forever. When the text call works and only the image
+ * fails, that is a fresh prompt burned every minute while the user sees one
+ * toast and assumes it gave up.
+ */
+const RETRY_BASE_MS = 60_000;
+const RETRY_MAX_MS = 30 * 60_000;
 /** Don't re-ask about the same specimen more often than this. */
 const STATUS_RECHECK_MIN_MS = 60_000;
 /** Let the service finish binding before the first status pass fires. */
@@ -48,6 +59,9 @@ export class DreamRuntime {
   private reconciling: Promise<boolean> | null = null;
   private synthesizing = false;
   private lastError: string | null = null;
+  /** Consecutive failed auto-syntheses; drives the retry backoff. */
+  private failureStreak = 0;
+  private nextRetryAt: number | null = null;
 
   constructor(store: DreamStore, deps: SchedulerDeps = {}) {
     this.store = store;
@@ -87,6 +101,12 @@ export class DreamRuntime {
   }
 
   stop(): void {
+    // Plugin unload/reload: the buffer write is coalesced, so settle it now.
+    try {
+      this.store.flush();
+    } catch {
+      // A full disk must not stop the shutdown path.
+    }
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
@@ -149,6 +169,13 @@ export class DreamRuntime {
     const fragments = this.store.getFragments();
     const nowMs = now.getTime();
 
+    // The buffer is still satisfying every gate after a failure, so the buffer
+    // alone would let us retry on the very next tick. `nextRetryAt` is the only
+    // thing standing between a broken configuration and a request every minute.
+    if (this.nextRetryAt !== null && this.nextRetryAt > nowMs) {
+      return { ready: false, nextEligibleAt: new Date(this.nextRetryAt).toISOString() };
+    }
+
     if (totalSamples(fragments) < cfg.minFragments) {
       return { ready: false, nextEligibleAt: null };
     }
@@ -180,14 +207,37 @@ export class DreamRuntime {
     const check = this.shouldAutoDream();
     if (!check.ready) return null;
     try {
-      return await this.triggerDream({
+      const dream = await this.triggerDream({
         autoUpload: this.store.getConfig().autoUploadEnabled,
         trigger: "auto",
       });
+      this.clearFailure();
+      return dream;
     } catch (err) {
       this.lastError = err instanceof Error ? err.message : String(err);
+      this.noteFailure();
       return null;
     }
+  }
+
+  /** Back off exponentially; a broken setup must not cost a prompt per minute. */
+  private noteFailure(): void {
+    this.failureStreak += 1;
+    const delay = Math.min(RETRY_BASE_MS * 2 ** (this.failureStreak - 1), RETRY_MAX_MS);
+    this.nextRetryAt = this.nowFn().getTime() + delay;
+  }
+
+  private clearFailure(): void {
+    this.failureStreak = 0;
+    this.nextRetryAt = null;
+  }
+
+  /** Consecutive failures and the next automatic attempt, for the panel. */
+  getRetryState(): { failureStreak: number; nextRetryAt: string | null } {
+    return {
+      failureStreak: this.failureStreak,
+      nextRetryAt: this.nextRetryAt === null ? null : new Date(this.nextRetryAt).toISOString(),
+    };
   }
 
   async triggerDream(opts?: { autoUpload?: boolean; trigger?: "auto" | "manual" }): Promise<LocalDream> {
@@ -249,6 +299,9 @@ export class DreamRuntime {
         }
       }
 
+      // A manual dream is also evidence the setup works again; either way the
+      // next automatic attempt starts from a clean backoff.
+      this.clearFailure();
       return this.store.getDream(saved.id) ?? saved;
     } catch (err) {
       this.lastError = err instanceof Error ? err.message : String(err);
@@ -352,6 +405,8 @@ export class DreamRuntime {
     const fragments = this.store.getFragments();
     return {
       running: this.timer !== null,
+      failureStreak: this.failureStreak,
+      nextRetryAt: this.nextRetryAt === null ? null : new Date(this.nextRetryAt).toISOString(),
       synthesizing: this.synthesizing,
       lastError: this.lastError,
       lastActivityAt: this.store.getLastActivityAt(),

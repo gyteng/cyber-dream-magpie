@@ -12,17 +12,69 @@ import type {
   UploadState,
 } from "./types.ts";
 
+/**
+ * The persisted state is split across two files, because its two halves have
+ * opposite write patterns.
+ *
+ * `fragments.json` is written on **every sampled gateway response** — the hot
+ * path, the one that has to stay cheap because it runs inside the host process
+ * on every agent reply. It therefore holds only the buffer (≤64 conversations,
+ * a few tens of KB) and the sampling clock.
+ *
+ * `state.json` is written only when something rare happens: a dream is saved, an
+ * upload state settles, the config changes. It carries the journal, whose
+ * `imagePrompt` alone is up to 1.6 KB per dream — which is exactly why it must
+ * never sit in the per-response path. It used to: one buffer append rewrote
+ * ~470 KB of journal metadata.
+ */
 interface PersistedState {
+  version: number;
   config: PluginConfig;
-  fragments: MemoryFragment[];
   dreams: LocalDream[];
   dreamKey: DreamKeyRecord | null;
-  lastActivityAt: string | null;
   lastDreamAt: string | null;
+}
+
+interface PersistedFragments {
+  version: number;
+  fragments: MemoryFragment[];
+  /**
+   * Which dreaming cycle this buffer belongs to; incremented when a dream
+   * consumes it.
+   *
+   * A counter rather than a timestamp, because "already archived" must mean the
+   * same thing to every process on this data dir and to every clock — including
+   * the injected ones tests use. A sibling process still holding the pre-dream
+   * buffer stamps its rows with the old generation and they are dropped on merge
+   * instead of resurrecting traces the dream already archived.
+   */
+  generation: number;
+  lastActivityAt: string | null;
+}
+
+/** What `load` produced, plus whether a legacy single-file state was migrated. */
+interface LoadedState {
+  state: PersistedState;
+  fragments: PersistedFragments;
+  migrated: boolean;
 }
 
 const MAX_FRAGMENTS = 64;
 const MAX_DREAMS = 200;
+/**
+ * How long a buffer change waits before it is written.
+ *
+ * On Windows the cost is the file syscalls themselves (write + rename ≈ 1.4 ms
+ * even for a 500-byte file), not the bytes — so coalescing is what actually
+ * keeps the hook cheap. A tool loop firing five responses a second now costs
+ * one write per 250 ms instead of five. The buffer itself is in memory; only a
+ * hard kill inside this window can lose a sample.
+ */
+const FRAGMENTS_FLUSH_MS = 250;
+const STATE_FILE = "state.json";
+const FRAGMENTS_FILE = "fragments.json";
+const STATE_VERSION = 2;
+const FRAGMENTS_VERSION = 2;
 const CLIENT_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 /** Later turns kept per conversation in `deltas`; the headline stays the first. */
 const MAX_DELTAS = 3;
@@ -76,76 +128,131 @@ export class DreamStore {
   readonly dataDir: string;
   readonly imagesDir: string;
   private readonly statePath: string;
+  private readonly fragmentsPath: string;
   private readonly clientToken: string;
   private state: PersistedState;
+  private fragments: PersistedFragments;
+  /** Last disk signature this instance wrote or read, per file. */
+  private stateSignature = "0:0";
+  private fragmentsSignature = "0:0";
+  private fragmentsDirty = false;
+  private fragmentsFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(dataDir: string, initialOverrides?: Partial<PluginConfig>) {
     this.dataDir = dataDir;
     this.imagesDir = path.join(dataDir, "images");
-    this.statePath = path.join(dataDir, "state.json");
+    this.statePath = path.join(dataDir, STATE_FILE);
+    this.fragmentsPath = path.join(dataDir, FRAGMENTS_FILE);
     fs.mkdirSync(this.imagesDir, { recursive: true });
     this.clientToken = loadOrCreateClientToken(this.dataDir);
-    this.state = this.load(initialOverrides);
+
+    const loaded = this.load(initialOverrides);
+    this.state = loaded.state;
+    this.fragments = loaded.fragments;
+    this.stateSignature = this.fileSignature(this.statePath);
+    this.fragmentsSignature = this.fileSignature(this.fragmentsPath);
+    if (loaded.migrated) {
+      // Best effort: the legacy file is still on disk if this fails, so the next
+      // launch simply migrates again.
+      try {
+        this.saveFragments();
+      } catch {
+        // keep serving from memory
+      }
+    }
   }
 
   getClientToken(): string {
     return this.clientToken;
   }
 
-  private load(initialOverrides?: Partial<PluginConfig>): PersistedState {
-    const baseConfig = normalizeConfig(initialOverrides, DEFAULT_CONFIG);
-    if (!fs.existsSync(this.statePath)) {
-      return {
-        config: baseConfig,
-        fragments: [],
-        dreams: [],
-        dreamKey: null,
-        lastActivityAt: null,
-        lastDreamAt: null,
-      };
-    }
-
+  private fileSignature(file: string): string {
     try {
-      const parsed = JSON.parse(fs.readFileSync(this.statePath, "utf8")) as Partial<PersistedState>;
-      const mergedConfig = normalizeConfig(
-        {
-          ...parsed.config,
-          // Keep host-assigned port when magpie explicitly passed one
-          ...(initialOverrides?.port ? { port: initialOverrides.port } : {}),
-        },
-        baseConfig,
-      );
-      return {
-        config: mergedConfig,
-        fragments: Array.isArray(parsed.fragments) ? parsed.fragments.slice(-MAX_FRAGMENTS) : [],
-        dreams: Array.isArray(parsed.dreams) ? parsed.dreams.slice(0, MAX_DREAMS) : [],
-        dreamKey: parsed.dreamKey ?? null,
-        lastActivityAt: typeof parsed.lastActivityAt === "string" ? parsed.lastActivityAt : null,
-        lastDreamAt: typeof parsed.lastDreamAt === "string" ? parsed.lastDreamAt : null,
-      };
+      const stat = fs.statSync(file);
+      return `${stat.mtimeMs}:${stat.size}`;
     } catch {
-      try {
-        fs.copyFileSync(this.statePath, `${this.statePath}.corrupt.${Date.now()}`);
-      } catch {
-        // Ignore backup errors
-      }
-      return {
-        config: baseConfig,
-        fragments: [],
-        dreams: [],
-        dreamKey: null,
-        lastActivityAt: null,
-        lastDreamAt: null,
-      };
+      return "0:0";
     }
   }
 
-  private save(): void {
-    fs.mkdirSync(this.dataDir, { recursive: true });
-    const tmp = `${this.statePath}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
+  /**
+   * Read one JSON file, tolerating absence and corruption.
+   *
+   * A corrupt file is copied aside (`<name>.corrupt.<ms>`) before it is treated
+   * as empty, so a bad write is always recoverable instead of silently lost.
+   */
+  private readJsonFile(file: string): Record<string, unknown> | null {
+    if (!fs.existsSync(file)) return null;
     try {
-      fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2), "utf8");
-      fs.renameSync(tmp, this.statePath);
+      const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+      return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+    } catch {
+      try {
+        fs.copyFileSync(file, `${file}.corrupt.${Date.now()}`);
+      } catch {
+        // Ignore backup errors
+      }
+      return null;
+    }
+  }
+
+  private load(initialOverrides?: Partial<PluginConfig>): LoadedState {
+    const baseConfig = normalizeConfig(initialOverrides, DEFAULT_CONFIG);
+    const rawState = this.readJsonFile(this.statePath);
+    const rawFragments = this.readJsonFile(this.fragmentsPath);
+
+    const mergedConfig = normalizeConfig(
+      {
+        ...(rawState?.config as Partial<PluginConfig> | undefined),
+        // Keep host-assigned port when magpie explicitly passed one
+        ...(initialOverrides?.port ? { port: initialOverrides.port } : {}),
+      },
+      baseConfig,
+    );
+
+    // v1 kept the buffer inside state.json. Adopt it once, then rewrite it out
+    // to its own file so the hot path stops dragging the journal along.
+    const legacyFragments =
+      !rawFragments && Array.isArray(rawState?.fragments)
+        ? (rawState?.fragments as MemoryFragment[])
+        : null;
+    const fragmentRows = Array.isArray(rawFragments?.fragments)
+      ? (rawFragments?.fragments as MemoryFragment[])
+      : (legacyFragments ?? []);
+
+    const dreams = Array.isArray(rawState?.dreams) ? (rawState?.dreams as LocalDream[]) : [];
+
+    return {
+      state: {
+        version: STATE_VERSION,
+        config: mergedConfig,
+        dreams: dreams.slice(0, MAX_DREAMS),
+        dreamKey: (rawState?.dreamKey as DreamKeyRecord | null | undefined) ?? null,
+        lastDreamAt:
+          typeof rawState?.lastDreamAt === "string" ? rawState.lastDreamAt : null,
+      },
+      fragments: {
+        version: FRAGMENTS_VERSION,
+        fragments: fragmentRows.slice(-MAX_FRAGMENTS),
+        generation: readGeneration(rawFragments?.generation),
+        lastActivityAt:
+          typeof rawFragments?.lastActivityAt === "string"
+            ? rawFragments.lastActivityAt
+            : typeof rawState?.lastActivityAt === "string"
+              ? rawState.lastActivityAt
+              : null,
+      },
+      migrated: legacyFragments !== null,
+    };
+  }
+
+  /** Atomic, compact write. Pretty-printing a 470 KB journal cost most of the time. */
+  private writeJson(file: string, value: unknown): void {
+    fs.mkdirSync(this.dataDir, { recursive: true });
+    const tmp = `${file}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
+    try {
+      fs.writeFileSync(tmp, JSON.stringify(value), "utf8");
+      fs.renameSync(tmp, file);
     } catch (err) {
       try {
         if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
@@ -156,22 +263,139 @@ export class DreamStore {
     }
   }
 
+  private saveState(): void {
+    this.writeJson(this.statePath, this.state);
+    this.stateSignature = this.fileSignature(this.statePath);
+  }
+
+  private saveFragments(): void {
+    this.writeJson(this.fragmentsPath, this.fragments);
+    this.fragmentsSignature = this.fileSignature(this.fragmentsPath);
+  }
+
+  /** Queue a buffer write; the hot path must not wait for the disk. */
+  private scheduleFragmentsSave(): void {
+    this.fragmentsDirty = true;
+    if (this.fragmentsFlushTimer) return;
+    const timer = setTimeout(() => {
+      this.fragmentsFlushTimer = null;
+      try {
+        this.flushFragments();
+      } catch {
+        // Leave it dirty; the next sample schedules another attempt.
+      }
+    }, FRAGMENTS_FLUSH_MS);
+    if (typeof timer === "object" && "unref" in timer) timer.unref();
+    this.fragmentsFlushTimer = timer;
+  }
+
+  /** Write any pending buffer change now (dream cleared, plugin shutting down). */
+  flush(): void {
+    this.flushFragments();
+  }
+
+  private flushFragments(): void {
+    if (this.fragmentsFlushTimer) {
+      clearTimeout(this.fragmentsFlushTimer);
+      this.fragmentsFlushTimer = null;
+    }
+    if (!this.fragmentsDirty) return;
+    // A sibling process may have written while we were holding this change.
+    this.refreshFragmentsIfChanged();
+    // Last word on the consumed cutoff: a sample that entered this buffer
+    // *between* the merge filter and this write still must not outlive the
+    // dream that consumed it.
+    this.dropConsumedTraces();
+    this.fragmentsDirty = false;
+    try {
+      this.saveFragments();
+    } catch (err) {
+      this.fragmentsDirty = true;
+      throw err;
+    }
+  }
+
+  /** Rows from a cycle that a dream already archived must not come back. */
+  private dropConsumedTraces(): void {
+    const generation = this.fragments.generation;
+    this.fragments.fragments = this.fragments.fragments.filter(
+      (fragment) => traceGeneration(fragment) >= generation,
+    );
+  }
+
+  /**
+   * Another writer touched the buffer (a plugin reload can leave the old host
+   * alive for a moment while the new one boots). Merge instead of overwriting:
+   * fragments are append-only records, so the union is the truth — minus
+   * anything a dream already consumed.
+   */
+  private refreshFragmentsIfChanged(): void {
+    const signature = this.fileSignature(this.fragmentsPath);
+    if (signature === this.fragmentsSignature) return;
+    const raw = this.readJsonFile(this.fragmentsPath);
+    this.fragmentsSignature = signature;
+    if (!raw) return;
+
+    const diskFragments = Array.isArray(raw.fragments) ? (raw.fragments as MemoryFragment[]) : [];
+    // The higher generation is the authoritative one: it belongs to the process
+    // that already archived the previous cycle.
+    this.fragments.generation = Math.max(
+      this.fragments.generation,
+      readGeneration(raw.generation),
+    );
+    this.fragments.fragments = mergeFragments(
+      this.fragments.fragments,
+      diskFragments,
+      this.fragments.generation,
+    );
+    this.fragments.lastActivityAt = latestInstant(
+      this.fragments.lastActivityAt,
+      typeof raw.lastActivityAt === "string" ? raw.lastActivityAt : null,
+    );
+  }
+
+  /** Same idea for the rare file: merge dreams by id, newest revision wins. */
+  private refreshStateIfChanged(): void {
+    const signature = this.fileSignature(this.statePath);
+    if (signature === this.stateSignature) return;
+    const raw = this.readJsonFile(this.statePath);
+    this.stateSignature = signature;
+    if (!raw) return;
+
+    const diskDreams = Array.isArray(raw.dreams) ? (raw.dreams as LocalDream[]) : [];
+    this.state.dreams = mergeDreams(this.state.dreams, diskDreams);
+    this.state.lastDreamAt = latestInstant(
+      this.state.lastDreamAt,
+      typeof raw.lastDreamAt === "string" ? raw.lastDreamAt : null,
+    );
+    if (raw.dreamKey && !this.state.dreamKey) {
+      this.state.dreamKey = raw.dreamKey as DreamKeyRecord;
+    }
+    const diskConfig = raw.config as Partial<PluginConfig> | undefined;
+    if (diskConfig) {
+      // The other process is the live one as far as the user is concerned; our
+      // own patch (if any) is applied on top of this by the caller.
+      this.state.config = normalizeConfig(diskConfig, this.state.config);
+    }
+  }
+
   getConfig(): PluginConfig {
     return { ...this.state.config };
   }
 
   updateConfig(patch: Partial<Record<string, unknown>>): PluginConfig {
+    this.refreshStateIfChanged();
     const next = normalizeConfig(patch, this.state.config);
     if (JSON.stringify(next) === JSON.stringify(this.state.config)) {
       return this.getConfig();
     }
     this.state.config = next;
-    this.save();
+    this.saveState();
     return this.getConfig();
   }
 
   getFragments(): MemoryFragment[] {
-    return [...this.state.fragments];
+    return [...this.fragments.fragments];
   }
 
   /**
@@ -188,8 +412,10 @@ export class DreamStore {
    * interleaved conversations naturally start a new fragment when they alternate.
    */
   recordFragment(sample: FragmentSample): MemoryFragment {
+    this.refreshFragmentsIfChanged();
+    const buffer = this.fragments.fragments;
     const base = `${sample.agent}|${sample.model}|${sample.cwdHint ?? "-"}`;
-    const last = this.state.fragments[this.state.fragments.length - 1];
+    const last = buffer[buffer.length - 1];
     if (last && this.isSameConversation(last, base, sample)) {
       return this.foldSample(last, sample);
     }
@@ -206,15 +432,17 @@ export class DreamStore {
       samples: 1,
       deltas: [],
       lastSeenAt: sample.timestamp,
+      generation: this.fragments.generation,
       ...(sample.queryFingerprint ? { lastQueryFp: sample.queryFingerprint } : {}),
     };
 
-    this.state.fragments.push(fragment);
-    if (this.state.fragments.length > MAX_FRAGMENTS) {
-      this.state.fragments = this.state.fragments.slice(-MAX_FRAGMENTS);
+    buffer.push(fragment);
+    if (buffer.length > MAX_FRAGMENTS) {
+      this.fragments.fragments = buffer.slice(-MAX_FRAGMENTS);
     }
-    this.state.lastActivityAt = sample.timestamp;
-    this.save();
+    this.fragments.lastActivityAt = sample.timestamp;
+    // Hot path: only the buffer file, never the journal.
+    this.scheduleFragmentsSave();
     return { ...fragment, deltas: [] };
   }
 
@@ -267,18 +495,31 @@ export class DreamStore {
 
     if (sample.queryFingerprint) last.lastQueryFp = sample.queryFingerprint;
 
-    this.state.lastActivityAt = sample.timestamp;
-    this.save();
+    this.fragments.lastActivityAt = sample.timestamp;
+    this.scheduleFragmentsSave();
     return { ...last, deltas: [...(last.deltas ?? [])] };
   }
 
+  /**
+   * Drop the buffer a dream just consumed.
+   *
+   * The bumped generation is what makes this survive a reload overlap: a dying
+   * sibling process still writes its pre-dream buffer, and rows from the old
+   * cycle are dropped on merge instead of coming straight back in.
+   */
   clearFragments(): void {
-    this.state.fragments = [];
-    this.save();
+    this.fragments.fragments = [];
+    // Bumping the cycle is what keeps a reload sibling from resurrecting the
+    // traces this dream just archived: its rows carry the old generation.
+    this.fragments.generation += 1;
+    // Durable immediately: a dream consumed it, and a sibling pairing this with
+    // an older buffer must see the stamp before it can write.
+    this.fragmentsDirty = true;
+    this.flush();
   }
 
   getLastActivityAt(): string | null {
-    return this.state.lastActivityAt;
+    return this.fragments.lastActivityAt;
   }
 
   getLastDreamAt(): string | null {
@@ -309,6 +550,7 @@ export class DreamStore {
     input: Omit<LocalDream, "id" | "createdAt" | "imageFile" | "uploadState">,
     imageBytes: ImageBytes,
   ): LocalDream {
+    this.refreshStateIfChanged();
     const id = randomUUID().slice(0, 12);
     const ext = mimeToExt(input.mimeType);
     const imageFile = `${id}.${ext}`;
@@ -332,7 +574,7 @@ export class DreamStore {
       }
     }
     this.state.lastDreamAt = createdAt;
-    this.save();
+    this.saveState();
     return dream;
   }
 
@@ -347,6 +589,7 @@ export class DreamStore {
       statusCheckedAt?: string;
     },
   ): LocalDream | undefined {
+    this.refreshStateIfChanged();
     const dream = this.state.dreams.find((d) => d.id === id);
     if (!dream) return undefined;
     dream.uploadState = patch.uploadState;
@@ -355,7 +598,7 @@ export class DreamStore {
     if (patch.uploadedAt !== undefined) dream.uploadedAt = patch.uploadedAt;
     if (patch.statusCheckedAt !== undefined) dream.statusCheckedAt = patch.statusCheckedAt;
     dream.uploadError = patch.uploadError;
-    this.save();
+    this.saveState();
     return { ...dream };
   }
 
@@ -383,7 +626,112 @@ export class DreamStore {
   }
 
   setDreamKey(record: DreamKeyRecord | null): void {
+    this.refreshStateIfChanged();
     this.state.dreamKey = record;
-    this.save();
+    this.saveState();
+  }
+}
+
+/** Later of two ISO instants; unparseable / missing values are ignored. */
+function latestInstant(a: string | null | undefined, b: string | null | undefined): string | null {
+  const at = typeof a === "string" ? Date.parse(a) : NaN;
+  const bt = typeof b === "string" ? Date.parse(b) : NaN;
+  if (Number.isFinite(at) && Number.isFinite(bt)) return at >= bt ? (a as string) : (b as string);
+  if (Number.isFinite(at)) return a as string;
+  if (Number.isFinite(bt)) return b as string;
+  return null;
+}
+
+function traceRecency(fragment: MemoryFragment): number {
+  const seen = Date.parse(fragment.lastSeenAt ?? "");
+  if (Number.isFinite(seen)) return seen;
+  const born = Date.parse(fragment.timestamp ?? "");
+  return Number.isFinite(born) ? born : 0;
+}
+
+/** Rows written before cycles existed belong to the first one. */
+function traceGeneration(fragment: MemoryFragment): number {
+  const raw = fragment.generation;
+  return typeof raw === "number" && Number.isFinite(raw) ? raw : 0;
+}
+
+function readGeneration(raw: unknown): number {
+  const value = typeof raw === "string" ? Number(raw) : raw;
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
+}
+
+/**
+ * Union two copies of a buffer that were written concurrently.
+ *
+ * Fragments are append-only records, so the honest merge is the union by id —
+ * and for a shared id the copy that has seen *more* (later `lastSeenAt`, more
+ * folded samples) is the one to keep. Rows from an older cycle were already
+ * consumed by a dream and are dropped from both sides.
+ */
+export function mergeFragments(
+  local: MemoryFragment[],
+  disk: MemoryFragment[],
+  generation: number,
+): MemoryFragment[] {
+  const byId = new Map<string, MemoryFragment>();
+  for (const fragment of [...disk, ...local]) {
+    if (traceGeneration(fragment) < generation) continue;
+    const existing = byId.get(fragment.id);
+    if (!existing) {
+      byId.set(fragment.id, fragment);
+      continue;
+    }
+    const existingSeen = traceRecency(existing);
+    const candidateSeen = traceRecency(fragment);
+    if (
+      candidateSeen > existingSeen ||
+      (candidateSeen === existingSeen &&
+        (fragment.samples ?? 0) + (fragment.deltas?.length ?? 0) >
+          (existing.samples ?? 0) + (existing.deltas?.length ?? 0))
+    ) {
+      byId.set(fragment.id, fragment);
+    }
+  }
+  return [...byId.values()].sort((a, b) => traceRecency(a) - traceRecency(b)).slice(-MAX_FRAGMENTS);
+}
+
+/** How far along a dream record is; the archive moves it forward over time. */
+function dreamRevision(dream: LocalDream): number {
+  const instants = [dream.createdAt, dream.uploadedAt, dream.statusCheckedAt]
+    .map((value) => (typeof value === "string" ? Date.parse(value) : NaN))
+    .filter((value) => Number.isFinite(value));
+  return instants.length > 0 ? Math.max(...instants) : 0;
+}
+
+/** Union two copies of the journal, newest revision of a shared id wins. */
+export function mergeDreams(local: LocalDream[], disk: LocalDream[]): LocalDream[] {
+  const byId = new Map<string, LocalDream>();
+  for (const dream of local) byId.set(dream.id, dream);
+  for (const dream of disk) {
+    const existing = byId.get(dream.id);
+    if (!existing || dreamRevision(dream) >= dreamRevision(existing)) byId.set(dream.id, dream);
+  }
+  return [...byId.values()]
+    .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0))
+    .slice(0, MAX_DREAMS);
+}
+
+/**
+ * Bring a store created before the host told us where plugin data lives into the
+ * right directory.
+ *
+ * `onResponse` has no way to know magpie's plugin directory, so if a gateway
+ * response lands before the host calls `server()`, the buffer is born in the
+ * fallback home directory. The host then relocates it rather than either
+ * silently adopting the wrong place or throwing the samples away.
+ */
+export function moveStoreData(fromDir: string, toDir: string): void {
+  if (path.resolve(fromDir) === path.resolve(toDir)) return;
+  try {
+    fs.mkdirSync(toDir, { recursive: true });
+    // `force: false` means a file already at the destination is never replaced.
+    fs.cpSync(fromDir, toDir, { recursive: true, force: false, errorOnExist: false });
+  } catch {
+    // Best effort: the destination store will start from whatever made it.
   }
 }
