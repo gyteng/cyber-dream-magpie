@@ -1197,26 +1197,53 @@ export function renderAppHtml(
         btn.setAttribute("aria-label", I18N.empathyLabel + (count > 0 ? " " + count : ""));
       }
 
-      // The sidebar is a sandboxed iframe without allow-popups, so a plain
-      // target="_blank" is blocked on desktop. On remote magpie web, try
-      // opening in the client browser first before falling back to host open.
-      document.addEventListener("click", async (ev) => {
-        const link = ev.target.closest("[data-external]");
-        if (!link) return;
-        const targetUrl = link.dataset.external;
-        if (!targetUrl) return;
-        const isLoopback =
-          location.hostname === "127.0.0.1" ||
-          location.hostname === "localhost" ||
-          location.hostname === "";
-        if (!isLoopback) {
-          const opened = window.open(targetUrl, "_blank", "noopener,noreferrer");
-          if (opened) {
-            ev.preventDefault();
-            return;
+      // The sidebar is a sandboxed iframe WITHOUT allow-popups. That blocks two
+      // things, not one: a plain target="_blank" navigation, and window.open()
+      // — the latter is what logs "Blocked opening ... allow-popups is not
+      // set". So a popup is only ever attempted from a top-level page (a real
+      // browser tab on remote magpie web); everywhere else, including the
+      // desktop Wails webview serving from wails.localhost, the click goes
+      // straight to the host, which opens the OS browser.
+      function isLocalHostname(host) {
+        return (
+          !host ||
+          host === "localhost" ||
+          host === "127.0.0.1" ||
+          host === "::1" ||
+          host === "[::1]" ||
+          /\\.localhost$/.test(host)
+        );
+      }
+
+      function isEmbeddedFrame() {
+        try {
+          return window.self !== window.top;
+        } catch {
+          // Cross-origin ancestor: reading window.top threw, so we are framed.
+          return true;
+        }
+      }
+
+      function externalTargetOf(ev) {
+        const node = ev.target;
+        if (!node || typeof node.closest !== "function") return "";
+        const link = node.closest("[data-external]");
+        return (link && link.dataset && link.dataset.external) || "";
+      }
+
+      async function openExternal(targetUrl, ev) {
+        // Cancel the anchor's own navigation FIRST: letting a blocked
+        // target="_blank" fire before we decide does nothing except log the
+        // sandbox error the user sees as a failure.
+        if (ev && ev.cancelable) ev.preventDefault();
+        if (!isEmbeddedFrame() && !isLocalHostname(location.hostname)) {
+          try {
+            const opened = window.open(targetUrl, "_blank", "noopener,noreferrer");
+            if (opened) return;
+          } catch {
+            // Blocked anyway — fall through to the host.
           }
         }
-        ev.preventDefault();
         try {
           await api("api/open-external", {
             method: "POST",
@@ -1226,6 +1253,20 @@ export function renderAppHtml(
         } catch (err) {
           showToast(I18N.msgOpenFail + err.message, "error");
         }
+      }
+
+      document.addEventListener("click", (ev) => {
+        const targetUrl = externalTargetOf(ev);
+        if (!targetUrl) return;
+        void openExternal(targetUrl, ev);
+      });
+
+      // Middle-click asks for a new tab too, and the same sandbox eats it.
+      document.addEventListener("auxclick", (ev) => {
+        if (ev.button !== 1) return;
+        const targetUrl = externalTargetOf(ev);
+        if (!targetUrl) return;
+        void openExternal(targetUrl, ev);
       });
 
       $("dreamGrid").addEventListener("click", async (ev) => {

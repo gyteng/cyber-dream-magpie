@@ -390,6 +390,32 @@ describe("dreamer, scheduler & local HTTP service", () => {
     expect(opened.length).toBe(3);
   });
 
+  test("external links never pop a window from the sandboxed sidebar", () => {
+    for (const lang of ["zh", "en"] as const) {
+      const html = renderAppHtml(lang, DEFAULT_CYBER_DREAM_URL);
+
+      // The sidebar frame has no allow-popups: window.open() there is what
+      // logged "Blocked opening ... allow-popups is not set". A popup is only
+      // attempted from a top-level page that isn't a local host.
+      expect(html).toContain("window.self !== window.top");
+      expect(html).toContain("!isEmbeddedFrame() && !isLocalHostname(location.hostname)");
+      // Desktop Wails serves the page from wails.localhost — still local, so it
+      // must go through the host instead of attempting a popup.
+      expect(html).toContain(".localhost$");
+
+      // The anchor's own navigation is cancelled before anything else, so a
+      // blocked target="_blank" can never fire first and do nothing.
+      const start = html.indexOf("async function openExternal");
+      expect(start).toBeGreaterThan(-1);
+      const body = html.slice(start, start + 900);
+      expect(body.indexOf("preventDefault")).toBeGreaterThan(-1);
+      expect(body.indexOf("preventDefault")).toBeLessThan(body.indexOf("window.open"));
+
+      // Middle-click asks for a tab too, and the same sandbox eats it.
+      expect(html).toContain('document.addEventListener("auxclick"');
+    }
+  });
+
   test("the archived endpoint's own path counts as home, not just the origin root", async () => {
     const store = makeTempStore({ cyberDreamUrl: "https://example.test/dreams" });
     const runtime = new DreamRuntime(store);
