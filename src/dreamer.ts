@@ -31,7 +31,7 @@ const IMAGE_MODEL_HINTS = [
 function gatewayHeaders(config: PluginConfig, contentType = "application/json"): Record<string, string> {
   const headers: Record<string, string> = {
     [INTERNAL_SYNTHESIS_HEADER]: "1",
-    "User-Agent": "cyber-dream-magpie/0.1.0",
+    "User-Agent": "cyber-dream-magpie/0.1.1",
   };
   if (contentType) headers["Content-Type"] = contentType;
   if (config.gatewayApiKey) {
