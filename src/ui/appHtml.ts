@@ -539,11 +539,18 @@ export function renderAppHtml(
       grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
       gap: 12px;
     }
+    /* Grid items refuse to shrink below their content by default, and a native
+       <select> is as wide as its longest option — which is how one long label
+       used to shove the neighbouring fields out of alignment. */
+    .form-grid > * {
+      min-width: 0;
+    }
     .field {
       display: flex;
       flex-direction: column;
       justify-content: flex-end;
       gap: 5px;
+      min-width: 0;
     }
     .field label {
       font-size: 12px;
@@ -557,6 +564,22 @@ export function renderAppHtml(
       border-radius: 7px;
       border: 1px solid var(--line);
       background: var(--panel-2);
+      width: 100%;
+      min-width: 0;
+      font: inherit;
+      color: inherit;
+    }
+    /* Explanations live outside the grid: a hint that wraps inside a field
+       makes that field taller and lifts its input out of line with the row. */
+    .form-note {
+      margin-top: 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.6;
+      color: var(--muted);
+    }
+    .form-note + .form-note {
+      margin-top: 2px;
     }
     .toggle-row {
       display: flex;
@@ -969,13 +992,15 @@ export function renderAppHtml(
               <option value="standard">${t.sensitivityStandard}</option>
               <option value="sparse">${t.sensitivitySparse}</option>
             </select>
-            <div class="meta" id="sensitivityDetail"></div>
           </div>
           <div class="field">
             <label for="cfgMaxPerDay">${t.labelMaxPerDay} (1–${MAX_DREAMS_PER_DAY})</label>
             <input type="number" id="cfgMaxPerDay" min="1" max="${MAX_DREAMS_PER_DAY}" />
           </div>
         </div>
+
+        <div class="form-note" id="sensitivityDetail"></div>
+        <div class="form-note" id="sensitivityHint">${t.sensitivityHint}</div>
 
         <div class="toolbar" style="margin-top:16px;margin-bottom:0;">
           <button class="btn btn-primary" id="btnSaveConfig">${t.btnSaveConfig}</button>

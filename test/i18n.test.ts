@@ -65,6 +65,33 @@ describe("sidebar UI i18n", () => {
     }
   });
 
+  test("the sensitivity control stays compact enough for the settings grid", () => {
+    for (const lang of ["zh", "en"] as const) {
+      const html = renderAppHtml(lang);
+      const select = html.match(/<select id="cfgSensitivity">([\s\S]*?)<\/select>/)?.[1] ?? "";
+      const labels = [...select.matchAll(/>([^<>]+)</g)]
+        .map((m) => m[1]!.trim())
+        .filter((text) => text && !text.startsWith("/"));
+      expect(labels.length).toBe(3);
+      // A native <select> is as wide as its longest option, so the options must
+      // stay words — the explanation belongs on the note line below the grid.
+      for (const label of labels) {
+        expect(label.length).toBeLessThanOrEqual(10);
+        expect(label).not.toContain("—");
+      }
+    }
+  });
+
+  test("the sensitivity notes sit outside the settings grid, not inside a field", () => {
+    const html = renderAppHtml("zh");
+    const grids = [...html.matchAll(/<div class="form-grid"[^>]*>([\s\S]*?)\n        <\/div>/g)];
+    const lastGrid = grids[grids.length - 1]?.[1] ?? "";
+    expect(lastGrid).toContain('id="cfgSensitivity"');
+    expect(lastGrid).not.toContain('id="sensitivityDetail"');
+    expect(html).toContain('<div class="form-note" id="sensitivityDetail"></div>');
+    expect(html).toContain('<div class="form-note" id="sensitivityHint">');
+  });
+
   test("every preset resolves back to itself, and a hybrid config to custom", () => {
     for (const name of Object.keys(DREAM_SENSITIVITY_PRESETS) as Array<
       keyof typeof DREAM_SENSITIVITY_PRESETS
