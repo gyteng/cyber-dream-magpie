@@ -118,7 +118,6 @@ export class DreamRuntime {
    * - daily cap not reached
    * - at least `minFragments` daytime memory traces buffered
    * - user has been idle for at least `idleMinutes` since last activity
-   * - at least `minIntervalMinutes` since last dream
    */
   shouldAutoDream(now = this.nowFn()): { ready: boolean; nextEligibleAt: string | null } {
     const cfg = this.store.getConfig();
@@ -144,12 +143,6 @@ export class DreamRuntime {
     if (lastActivity) {
       const idleReadyMs = Date.parse(lastActivity) + cfg.idleMinutes * 60_000;
       if (idleReadyMs > earliestMs) earliestMs = idleReadyMs;
-    }
-
-    const lastDream = this.store.getLastDreamAt();
-    if (lastDream) {
-      const intervalReadyMs = Date.parse(lastDream) + cfg.minIntervalMinutes * 60_000;
-      if (intervalReadyMs > earliestMs) earliestMs = intervalReadyMs;
     }
 
     if (earliestMs > nowMs) {

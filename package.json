@@ -53,10 +53,13 @@
       "autoUploadEnabled": false,
       "minFragments": 5,
       "idleMinutes": 15,
-      "minIntervalMinutes": 180,
       "maxDreamsPerDay": 1,
       "textModel": "",
       "imageModel": ""
     }
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
   }
 }

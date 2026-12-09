@@ -175,10 +175,8 @@ export function rollSubconsciousSeed(): SubconsciousSeed {
 
 export function detectLanguage(
   fragments: MemoryFragment[],
-  preference: "auto" | "zh" | "en",
   fallbackLang: "zh" | "en" = "en",
 ): "zh" | "en" {
-  if (preference === "zh" || preference === "en") return preference;
   const joined = fragments.map((f) => f.summary).join(" ");
   const cjkMatches = joined.match(/[\u4e00-\u9fff]/g);
   if (cjkMatches && cjkMatches.length >= 4) return "zh";

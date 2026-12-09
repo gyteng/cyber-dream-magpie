@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import type { PluginConfig } from "./types.ts";
 
 export const DEFAULT_PORT = 3489;
@@ -8,6 +9,27 @@ export const DEFAULT_GATEWAY_URL = "http://127.0.0.1:3425";
 export const DEFAULT_CYBER_DREAM_URL = "https://cyber-dream.gyteng.com";
 export const INTERNAL_SYNTHESIS_HEADER = "X-Cyber-Dream-Internal";
 export const INTERNAL_SYNTHESIS_SENTINEL = "[CYBER_DREAM_REM_SYNTHESIS]";
+/**
+ * Proof that a JSON API call comes from our own sidebar page rather than from
+ * some page that happens to be able to reach 127.0.0.1.
+ *
+ * The primary proof is `CLIENT_TOKEN` in the query string. It has to travel in
+ * the URL rather than in a header because the page may be served through the
+ * host's service proxy, which is free to drop headers it does not recognise.
+ * A cross-origin page cannot read the token (it lives in this page's own
+ * markup, which that page cannot see), so knowing it is what proves the caller
+ * is our page.
+ *
+ * The custom header and the browser's `Sec-Fetch-Site` are accepted as
+ * alternates for callers that do not go through a proxy. `Origin` alone is
+ * never accepted: a sandboxed iframe or a `file://` document arrives as
+ * `Origin: null`, which any page can present, so it identifies nobody.
+ */
+export const CLIENT_AUTH_HEADER = "X-Cyber-Dream-Client";
+export const CLIENT_AUTH_VALUE = "1";
+export const CLIENT_TOKEN_PARAM = "c";
+/** Per-process secret embedded in the served page; regenerated on every start. */
+export const CLIENT_TOKEN = randomUUID().replace(/-/g, "");
 
 export const DEFAULT_CONFIG: PluginConfig = {
   port: DEFAULT_PORT,
@@ -18,11 +40,9 @@ export const DEFAULT_CONFIG: PluginConfig = {
   autoUploadEnabled: false,
   minFragments: 5,
   idleMinutes: 15,
-  minIntervalMinutes: 180,
   maxDreamsPerDay: 1,
   textModel: "",
   imageModel: "",
-  language: "auto",
 };
 
 function clampInt(val: unknown, fallback: number, min: number, max: number): number {
@@ -123,11 +143,6 @@ export function normalizeConfig(
   base: PluginConfig = DEFAULT_CONFIG,
 ): PluginConfig {
   const src = input ?? {};
-  const languageRaw = typeof src.language === "string" ? src.language.trim() : base.language;
-  const language: PluginConfig["language"] =
-    languageRaw === "zh" || languageRaw === "en" || languageRaw === "auto"
-      ? languageRaw
-      : base.language;
 
   return {
     port: clampInt(src.port, base.port, 1, 65535),
@@ -140,11 +155,9 @@ export function normalizeConfig(
       typeof src.autoUploadEnabled === "boolean" ? src.autoUploadEnabled : base.autoUploadEnabled,
     minFragments: clampInt(src.minFragments, base.minFragments, 1, 50),
     idleMinutes: clampInt(src.idleMinutes, base.idleMinutes, 1, 1440),
-    minIntervalMinutes: clampInt(src.minIntervalMinutes, base.minIntervalMinutes, 10, 10080),
     maxDreamsPerDay: clampInt(src.maxDreamsPerDay, base.maxDreamsPerDay, 1, 8),
     textModel: cleanString(src.textModel, base.textModel, 128),
     imageModel: cleanString(src.imageModel, base.imageModel, 128),
-    language,
   };
 }
 

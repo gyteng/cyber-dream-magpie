@@ -1,7 +1,7 @@
 import { fetchWithTimeout, mimeToExt } from "./config.ts";
 import { clampCodePoints } from "./privacy.ts";
 import type { DreamStore } from "./store.ts";
-import type { LocalDream, PublicSpecimen, UploadState } from "./types.ts";
+import type { ImageBytes, LocalDream, PublicSpecimen, UploadState } from "./types.ts";
 
 export interface UploadDreamResult {
   uploadState: UploadState;
@@ -87,7 +87,7 @@ async function ensureDreamKey(
   return key;
 }
 
-function buildUploadForm(dream: LocalDream, imageBytes: Uint8Array): FormData {
+function buildUploadForm(dream: LocalDream, imageBytes: ImageBytes): FormData {
   const form = new FormData();
   const ext = mimeToExt(dream.mimeType);
   const blob = new Blob([imageBytes], { type: dream.mimeType });
@@ -116,7 +116,7 @@ function normalizeStatus(raw: unknown): UploadState {
 export async function uploadDreamToArchive(
   store: DreamStore,
   dream: LocalDream,
-  imageBytes: Uint8Array,
+  imageBytes: ImageBytes,
   fetchFn: typeof fetch = fetch,
 ): Promise<UploadDreamResult> {
   const cfg = store.getConfig();

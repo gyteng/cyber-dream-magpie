@@ -1,4 +1,11 @@
-import { discoverMagpieImageModel, fetchWithTimeout } from "./config.ts";
+import {
+  CLIENT_AUTH_HEADER,
+  CLIENT_AUTH_VALUE,
+  CLIENT_TOKEN,
+  CLIENT_TOKEN_PARAM,
+  discoverMagpieImageModel,
+  fetchWithTimeout,
+} from "./config.ts";
 import { listGatewayModels } from "./dreamer.ts";
 import { renderAppHtml } from "./ui/appHtml.ts";
 import { resolveUiLang } from "./ui/i18n.ts";
@@ -57,6 +64,48 @@ function jsonResponse(data: unknown, status = 200, origin: string | null = null)
   });
 }
 
+/**
+ * Routes that must answer without the client header:
+ * - the two image routes, because `<img src>` loads cannot carry custom headers
+ *   (dream ids are random; gallery images are proxied from the archive origin only);
+ * - `/api/health`, because the host probes it to decide whether the panel is up,
+ *   and a probe that gets `403` reads as "service down".
+ */
+function isProbeOrImageRoute(pathname: string): boolean {
+  return (
+    pathname === "/api/health" ||
+    pathname === "/api/gallery-image" ||
+    /^\/api\/images\/[A-Za-z0-9_-]+$/.test(pathname)
+  );
+}
+
+/**
+ * Second proof of origin for a JSON call: the browser's own Fetch Metadata.
+ * `Sec-Fetch-Site` is set by the browser and cannot be forged from page script,
+ * so `same-origin`/`none` means the request really came from our page (or from a
+ * direct navigation). A hostile page is always `cross-site`.
+ */
+function hasSameOriginProof(req: Request): boolean {
+  const site = req.headers.get("sec-fetch-site");
+  return site === "same-origin" || site === "none";
+}
+
+/**
+ * Is this request from our own page? Three accepted proofs, because the page can
+ * reach the service by more than one road (direct loopback, or through the
+ * host's service proxy, which may strip headers):
+ * 1. the per-process token from the page's own markup (proxy-proof: it rides in
+ *    the URL, and a cross-origin page cannot read it);
+ * 2. the custom client header (direct loopback);
+ * 3. `Sec-Fetch-Site: same-origin|none` (browser-attested, unproxyable only
+ *    when nothing rewrites it).
+ */
+function hasClientProof(req: Request, url: URL): boolean {
+  if (url.searchParams.get(CLIENT_TOKEN_PARAM) === CLIENT_TOKEN) return true;
+  if (req.headers.get(CLIENT_AUTH_HEADER) === CLIENT_AUTH_VALUE) return true;
+  return hasSameOriginProof(req);
+}
+
 function isAllowedGalleryImageUrl(rawUrl: string, cyberDreamUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
@@ -96,6 +145,14 @@ export function createServiceHandler(
       });
     }
 
+    // Every JSON API route needs proof that it came from our own page. `Origin`
+    // alone cannot supply it: a sandboxed iframe or a `file://` document arrives
+    // as `Origin: null`, which any page can present, so trusting it would hand
+    // the dream journal and settings to any website.
+    if (pathname.startsWith("/api/") && !isProbeOrImageRoute(pathname) && !hasClientProof(req, url)) {
+      return jsonResponse({ error: "Missing client credentials" }, 403, origin);
+    }
+
     // Root HTML UI. The language comes from magpie's page bridge (`?lang=`),
     // which forwards the host's own language setting — there is no in-page switch.
     if (method === "GET" && (pathname === "/" || pathname === "/index.html")) {
@@ -106,6 +163,9 @@ export function createServiceHandler(
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store",
           "Content-Security-Policy": FRAME_CSP,
+          // The page's client token rides in its API URLs; keep it out of any
+          // Referer header an outgoing link could send.
+          "Referrer-Policy": "no-referrer",
         },
       });
     }
@@ -228,13 +288,6 @@ export function createServiceHandler(
         const status = msg.includes("not found") ? 404 : 502;
         return jsonResponse({ error: msg }, status);
       }
-    }
-
-    // Delete a local dream
-    const deleteMatch = pathname.match(/^\/api\/dreams\/([A-Za-z0-9_-]+)$/);
-    if (method === "DELETE" && deleteMatch) {
-      const ok = runtime.store.deleteDream(deleteMatch[1]);
-      return jsonResponse({ ok }, ok ? 200 : 404);
     }
 
     // Public gallery feed proxy

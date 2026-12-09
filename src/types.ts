@@ -1,3 +1,11 @@
+/**
+ * Dream image bytes. Every producer (fs read, `fetch().arrayBuffer()`, base64
+ * decode) allocates a fresh `ArrayBuffer`, never a `SharedArrayBuffer` — saying
+ * so in the type is what lets these bytes be handed straight to `Blob` and
+ * `Response` without a cast.
+ */
+export type ImageBytes = Uint8Array<ArrayBuffer>;
+
 export interface PluginConfig {
   port: number;
   gatewayUrl: string;
@@ -7,11 +15,9 @@ export interface PluginConfig {
   autoUploadEnabled: boolean;
   minFragments: number;
   idleMinutes: number;
-  minIntervalMinutes: number;
   maxDreamsPerDay: number;
   textModel: string;
   imageModel: string;
-  language: "auto" | "zh" | "en";
 }
 
 export interface MemoryFragment {
@@ -98,6 +104,6 @@ export interface DreamSynthesisResult {
   lucidity: number;
   imagePrompt: string;
   styleName: string;
-  imageBytes: Uint8Array;
+  imageBytes: ImageBytes;
   mimeType: "image/png" | "image/jpeg" | "image/webp";
 }

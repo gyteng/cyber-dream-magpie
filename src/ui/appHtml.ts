@@ -1,4 +1,4 @@
-import { DEFAULT_CYBER_DREAM_URL } from "../config.ts";
+import { CLIENT_TOKEN, CLIENT_TOKEN_PARAM, DEFAULT_CYBER_DREAM_URL } from "../config.ts";
 import { UI_STRINGS, type UiLang } from "./i18n.ts";
 
 /**
@@ -714,8 +714,22 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
         el.textContent = msg;
       }
 
+      // The service only answers JSON calls that prove they came from this page.
+      // The token rides in the URL — deliberately NOT in a header: this document
+      // may be cross-origin to the service (the host can frame it from its own
+      // origin), and a custom header would then force a preflight the service
+      // refuses, killing the request before the token is ever read. A query
+      // parameter needs no preflight and survives any proxy.
+      const CLIENT_TOKEN = "${CLIENT_TOKEN}";
+      const CLIENT_TOKEN_PARAM = "${CLIENT_TOKEN_PARAM}";
+
+      function withToken(path) {
+        const sep = path.indexOf("?") === -1 ? "?" : "&";
+        return path + sep + CLIENT_TOKEN_PARAM + "=" + encodeURIComponent(CLIENT_TOKEN);
+      }
+
       async function api(path, init) {
-        const res = await fetch(path, init);
+        const res = await fetch(withToken(path), init || {});
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           throw new Error(data.error || ("HTTP " + res.status));

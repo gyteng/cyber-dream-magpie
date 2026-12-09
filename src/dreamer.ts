@@ -3,7 +3,7 @@ import { clampCodePoints } from "./privacy.ts";
 import { buildRemSynthesisMessages, detectLanguage, rollSubconsciousSeed } from "./prompts.ts";
 import { resolveUiLang } from "./ui/i18n.ts";
 import { detectImageMime } from "./uploader.ts";
-import type { DreamSynthesisInput, DreamSynthesisResult, PluginConfig } from "./types.ts";
+import type { DreamSynthesisInput, DreamSynthesisResult, ImageBytes, PluginConfig } from "./types.ts";
 
 export interface GatewayModelInfo {
   id: string;
@@ -146,7 +146,7 @@ export function parseDreamConceptJson(raw: string): ParsedDreamConcept {
   };
 }
 
-function decodeBase64ToBytes(b64: string): Uint8Array {
+function decodeBase64ToBytes(b64: string): ImageBytes {
   const cleaned = b64.includes(",") ? b64.slice(b64.indexOf(",") + 1) : b64;
   return new Uint8Array(Buffer.from(cleaned.trim(), "base64"));
 }
@@ -156,7 +156,7 @@ async function generateDreamImageOnce(
   imageModel: string,
   prompt: string,
   fetchFn: typeof fetch,
-): Promise<{ bytes: Uint8Array; mimeType: "image/png" | "image/jpeg" | "image/webp" }> {
+): Promise<{ bytes: ImageBytes; mimeType: "image/png" | "image/jpeg" | "image/webp" }> {
   const base = config.gatewayUrl.replace(/\/+$/, "");
   const payload: Record<string, unknown> = {
     prompt,
@@ -191,7 +191,7 @@ async function generateDreamImageOnce(
   }
 
   const first = Array.isArray(body.data) ? body.data[0] : undefined;
-  let bytes: Uint8Array | null = null;
+  let bytes: ImageBytes | null = null;
 
   if (typeof first?.b64_json === "string" && first.b64_json.length > 0) {
     bytes = decodeBase64ToBytes(first.b64_json);
@@ -220,7 +220,7 @@ async function generateDreamImage(
   candidates: string[],
   prompt: string,
   fetchFn: typeof fetch,
-): Promise<{ bytes: Uint8Array; mimeType: "image/png" | "image/jpeg" | "image/webp" }> {
+): Promise<{ bytes: ImageBytes; mimeType: "image/png" | "image/jpeg" | "image/webp" }> {
   let lastError: Error | null = null;
   for (const model of candidates) {
     try {
@@ -255,7 +255,7 @@ export async function synthesizeDream(
   const imageCandidates = pickImageModelCandidates(models, config.imageModel, magpieDefaultImage);
 
   const seed = rollSubconsciousSeed();
-  const lang = detectLanguage(fragments, config.language, resolveUiLang());
+  const lang = detectLanguage(fragments, resolveUiLang());
   const messages = buildRemSynthesisMessages(fragments, seed, lang);
 
   const base = config.gatewayUrl.replace(/\/+$/, "");

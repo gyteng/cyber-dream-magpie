@@ -48,7 +48,6 @@ export interface UiStrings {
   btnArchiveLink: string;
   btnUpload: string;
   btnOriginal: string;
-  btnDelete: string;
 
   msgDreaming: string;
   msgDreamDone: string;
@@ -112,7 +111,6 @@ const ZH: UiStrings = {
   btnArchiveLink: "档案",
   btnUpload: "↑ 上传至 Electric Sheep",
   btnOriginal: "↓ 原图",
-  btnDelete: "删除",
 
   msgDreaming: "正在通过 magpie 网关合成赛博梦境与图像，请稍候 10–30 秒…",
   msgDreamDone: "新梦境已归档至本地日记。",
@@ -179,7 +177,6 @@ const EN: UiStrings = {
   btnArchiveLink: "Archive",
   btnUpload: "↑ Upload to Electric Sheep",
   btnOriginal: "↓ Original",
-  btnDelete: "Delete",
 
   msgDreaming: "Synthesizing a cyber dream through the magpie gateway, 10–30s…",
   msgDreamDone: "New dream archived to the local journal.",

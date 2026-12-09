@@ -2,6 +2,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
+import {
+  CLIENT_AUTH_HEADER,
+  CLIENT_AUTH_VALUE,
+  CLIENT_TOKEN,
+  CLIENT_TOKEN_PARAM,
+} from "../src/config.ts";
 import { parseDreamConceptJson, synthesizeDream } from "../src/dreamer.ts";
 import { DreamRuntime } from "../src/scheduler.ts";
 import { createServiceHandler } from "../src/server.ts";
@@ -11,6 +17,9 @@ const FAKE_PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
   0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
 ]);
+
+/** The sidebar page always sends this; the service refuses JSON calls without it. */
+const AUTH = { [CLIENT_AUTH_HEADER]: CLIENT_AUTH_VALUE };
 
 const tempDirs: string[] = [];
 
@@ -266,7 +275,7 @@ describe("dreamer, scheduler & local HTTP service", () => {
     const handle = createServiceHandler(runtime);
 
     // The response itself is rendered from the state we had; the pass runs behind it.
-    const res = await handle(new Request("http://127.0.0.1:3489/api/state"));
+    const res = await handle(new Request("http://127.0.0.1:3489/api/state", { headers: AUTH }));
     expect(res.status).toBe(200);
     await Bun.sleep(20);
     expect(calls).toBe(1);
@@ -325,7 +334,7 @@ describe("dreamer, scheduler & local HTTP service", () => {
       handle(
         new Request("http://127.0.0.1:3489/api/open-external", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { ...AUTH, "Content-Type": "application/json" },
           body: JSON.stringify({ url }),
         }),
       );
@@ -367,7 +376,7 @@ describe("dreamer, scheduler & local HTTP service", () => {
       handle(
         new Request("http://127.0.0.1:3489/api/open-external", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { ...AUTH, "Content-Type": "application/json" },
           body: JSON.stringify({ url }),
         }),
       );
@@ -403,7 +412,7 @@ describe("dreamer, scheduler & local HTTP service", () => {
     expect(htmlRes.status).toBe(200);
     expect(htmlRes.headers.get("content-security-policy")).toContain("frame-ancestors * wails:");
 
-    const stateRes = await handle(new Request("http://127.0.0.1:3489/api/state"));
+    const stateRes = await handle(new Request("http://127.0.0.1:3489/api/state", { headers: AUTH }));
     expect(stateRes.status).toBe(200);
     expect(stateRes.headers.get("access-control-allow-origin")).toBe("*");
     const stateBody = (await stateRes.json()) as { dreams: Array<{ id: string }> };
@@ -414,6 +423,7 @@ describe("dreamer, scheduler & local HTTP service", () => {
     expect(optRes.headers.get("access-control-allow-origin")).toBe("*");
     expect(optRes.headers.get("access-control-allow-methods")).toContain("POST");
 
+    // No client header here on purpose: `<img src>` cannot send one.
     const imgRes = await handle(new Request(`http://127.0.0.1:3489/api/images/${saved.id}`));
     expect(imgRes.status).toBe(200);
     expect(imgRes.headers.get("content-type")).toBe("image/png");
@@ -439,14 +449,64 @@ describe("dreamer, scheduler & local HTTP service", () => {
     });
     const handle = createServiceHandler(runtime);
 
-    // Foreign origin is rejected
+    // Foreign origin is rejected even when it somehow knows the client header
     const evilRes = await handle(
-      new Request("http://127.0.0.1:3489/api/state", { headers: { Origin: "https://evil.example" } }),
+      new Request("http://127.0.0.1:3489/api/state", {
+        headers: { ...AUTH, Origin: "https://evil.example" },
+      }),
     );
     expect(evilRes.status).toBe(403);
 
+    // `Origin: null` is what a sandboxed iframe or a file:// document reports, so
+    // it proves nothing on its own: without the header the call is refused, and
+    // the header is not something a cross-origin page can add (no preflight grant).
+    const nullOriginRes = await handle(
+      new Request("http://127.0.0.1:3489/api/state", { headers: { Origin: "null" } }),
+    );
+    expect(nullOriginRes.status).toBe(403);
+    const nullOriginAuthed = await handle(
+      new Request("http://127.0.0.1:3489/api/state", { headers: { ...AUTH, Origin: "null" } }),
+    );
+    expect(nullOriginAuthed.status).toBe(200);
+    expect(nullOriginAuthed.headers.get("access-control-allow-origin")).toBe("null");
+
+    // A drive-by page cannot make the service spend a dream: the state-changing
+    // route needs the same proof.
+    const csrfDream = await handle(new Request("http://127.0.0.1:3489/api/dream", { method: "POST" }));
+    expect(csrfDream.status).toBe(403);
+    const crossSiteDream = await handle(
+      new Request("http://127.0.0.1:3489/api/dream", {
+        method: "POST",
+        headers: { "Sec-Fetch-Site": "cross-site" },
+      }),
+    );
+    expect(crossSiteDream.status).toBe(403);
+
+    // The host's liveness probe must work without credentials, otherwise the
+    // whole panel reads as "service down".
+    const healthRes = await handle(new Request("http://127.0.0.1:3489/api/health"));
+    expect(healthRes.status).toBe(200);
+
+    // Same-origin proof works without the header, so a proxy that strips it
+    // does not take the panel down with it.
+    const sameOriginRes = await handle(
+      new Request("http://127.0.0.1:3489/api/state", { headers: { "Sec-Fetch-Site": "same-origin" } }),
+    );
+    expect(sameOriginRes.status).toBe(200);
+
+    // The token from the page's own markup is the proof that survives a proxy
+    // dropping headers: it rides in the URL, and bare 403s must not leak it.
+    const tokenRes = await handle(
+      new Request(`http://127.0.0.1:3489/api/state?${CLIENT_TOKEN_PARAM}=${CLIENT_TOKEN}`),
+    );
+    expect(tokenRes.status).toBe(200);
+    const wrongTokenRes = await handle(
+      new Request(`http://127.0.0.1:3489/api/state?${CLIENT_TOKEN_PARAM}=deadbeef`),
+    );
+    expect(wrongTokenRes.status).toBe(403);
+
     // /api/state masks gatewayApiKey and /api/config preserves it when sentinel is sent back
-    const stateRes = await handle(new Request("http://127.0.0.1:3489/api/state"));
+    const stateRes = await handle(new Request("http://127.0.0.1:3489/api/state", { headers: AUTH }));
     const stateBody = (await stateRes.json()) as { config: { gatewayApiKey: string }; hasGatewayApiKey: boolean };
     expect(stateBody.hasGatewayApiKey).toBe(true);
     expect(stateBody.config.gatewayApiKey).not.toBe("secret-gateway-key");
@@ -454,7 +514,7 @@ describe("dreamer, scheduler & local HTTP service", () => {
     await handle(
       new Request("http://127.0.0.1:3489/api/config", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...AUTH, "Content-Type": "application/json" },
         body: JSON.stringify({ gatewayApiKey: stateBody.config.gatewayApiKey, minFragments: 1 }),
       }),
     );
@@ -464,14 +524,18 @@ describe("dreamer, scheduler & local HTTP service", () => {
     runtime.recordFragment({ agent: "codex", model: "gpt-4o", summary: "Working on tests" });
     await runtime.triggerDream({ trigger: "manual" });
     runtime.recordFragment({ agent: "codex", model: "gpt-4o", summary: "More work after manual dream" });
-    // Advance past minIntervalMinutes (default 360m) from real saveDream timestamp
-    clock = new Date(Date.now() + 365 * 60_000);
+    // Advance past idleMinutes from the last recorded activity so the idle gate opens
+    clock = new Date(Date.now() + 30 * 60_000);
     expect(runtime.shouldAutoDream(clock).ready).toBe(true);
 
     // Journal HTML includes only the manual upload action button
     const html = await (await handle(new Request("http://127.0.0.1:3489/"))).text();
     expect(html).toContain("data-upload=");
     expect(html).not.toContain("data-delete=");
+    // The page must carry the very token the service demands, or every panel
+    // call would 403 — the failure that looks like "panel state load failed".
+    expect(html).toContain(CLIENT_TOKEN);
+    expect(html).toContain(CLIENT_TOKEN_PARAM);
   });
 
   test("backs up corrupt state.json instead of silently overwriting", () => {

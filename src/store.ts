@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { DEFAULT_CONFIG, mimeToExt, normalizeConfig } from "./config.ts";
 import type {
   DreamKeyRecord,
+  ImageBytes,
   LocalDream,
   MemoryFragment,
   PluginConfig,
@@ -172,7 +173,7 @@ export class DreamStore {
 
   saveDream(
     input: Omit<LocalDream, "id" | "createdAt" | "imageFile" | "uploadState">,
-    imageBytes: Uint8Array,
+    imageBytes: ImageBytes,
   ): LocalDream {
     const id = randomUUID().slice(0, 12);
     const ext = mimeToExt(input.mimeType);
@@ -224,16 +225,7 @@ export class DreamStore {
     return { ...dream };
   }
 
-  deleteDream(id: string): boolean {
-    const idx = this.state.dreams.findIndex((d) => d.id === id);
-    if (idx < 0) return false;
-    const [removed] = this.state.dreams.splice(idx, 1);
-    this.deleteImageFile(removed.imageFile);
-    this.save();
-    return true;
-  }
-
-  readDreamImage(dream: LocalDream): Uint8Array | null {
+  readDreamImage(dream: LocalDream): ImageBytes | null {
     const safeName = path.basename(dream.imageFile);
     const fullPath = path.join(this.imagesDir, safeName);
     if (!fs.existsSync(fullPath)) return null;
