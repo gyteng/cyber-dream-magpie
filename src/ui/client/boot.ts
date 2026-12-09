@@ -14,9 +14,13 @@ export interface BootConfig {
   sensitivityPresets: Record<string, SensitivityPreset>;
   clientToken: string;
   clientTokenParam: string;
+  /** The service build this document was rendered from. */
+  buildId?: string;
 }
 
 export interface StateResponse {
+  /** The service's current build; differs from BOOT.buildId after a reload. */
+  build?: string;
   status: RuntimeStatus;
   config: PluginConfig;
   magpieDefaults?: { imageModel?: string };
@@ -26,6 +30,7 @@ export interface StateResponse {
 
 export interface HealthResponse {
   ok: boolean;
+  build?: string;
   status?: RuntimeStatus;
 }
 

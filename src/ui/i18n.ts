@@ -25,6 +25,9 @@ export interface UiStrings {
   fragEmpty: string;
   nextHintPrefix: string;
   retryHint: string;
+  /** Narrow console strip: compact labels that sit beside the live values. */
+  stripRem: string;
+  stripToday: string;
 
   filterLatest: string;
   filterFeatured: string;
@@ -99,6 +102,8 @@ const ZH: UiStrings = {
   fragEmpty: "当前缓冲区为空。已过滤密钥、路径与原始代码。",
   nextHintPrefix: "下次入梦窗口：",
   retryHint: " · 已连续失败 {n} 次，自动重试正在退避",
+  stripRem: "REM",
+  stripToday: "今日",
 
   filterLatest: "最新",
   filterFeatured: "精选",
@@ -175,6 +180,8 @@ const EN: UiStrings = {
   fragEmpty: "The buffer is empty. Keys, paths and raw code are filtered out before anything is stored.",
   nextHintPrefix: "Next REM window: ",
   retryHint: " · {n} failed attempts, backing off",
+  stripRem: "REM",
+  stripToday: "Today",
 
   filterLatest: "Latest",
   filterFeatured: "Featured",

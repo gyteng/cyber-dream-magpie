@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ELECTRIC SHEEP // Cyber Dream</title>
-  <link rel="stylesheet" href="app.css" />
+  <link rel="stylesheet" href="app.css?b={{buildId}}" />
 </head>
 <body>
   <div class="wrap">
@@ -37,32 +37,50 @@
     <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
     <section id="view-journal">
-      <div class="telemetry">
-        <div class="stat" id="statState">
-          <div class="stat-label" id="lblState">REM STATUS</div>
-          <div class="stat-val" id="valState">STANDBY</div>
+      <div class="console">
+        <div class="console-strip">
+          <div class="strip-status">
+            <span class="strip-dot" aria-hidden="true"></span>
+            <span class="strip-key">{{t.stripRem}}</span>
+            <strong id="stripState">STANDBY</strong>
+            <span class="strip-sep" aria-hidden="true"></span>
+            <span class="strip-key">{{t.stripToday}}</span>
+            <strong id="stripToday">0 / 1</strong>
+          </div>
+          <div class="strip-actions">
+            <button class="btn btn-primary btn-compact" id="btnDreamNowStrip" aria-busy="false"><span class="rem-spin" aria-hidden="true"></span><span class="btn-dream-label">{{t.btnDreamNow}}</span></button>
+            <button class="btn btn-compact" id="btnRefreshStrip">{{t.btnRefresh}}</button>
+          </div>
+          <span class="meta strip-hint" id="nextHintStrip"></span>
         </div>
-        <div class="stat">
-          <div class="stat-label" id="lblFragments">MEMORY TRACES</div>
-          <div class="stat-val" id="valFragments">0 conv · 0 traces</div>
-        </div>
-        <div class="stat">
-          <div class="stat-label" id="lblToday">TODAY DREAMS</div>
-          <div class="stat-val" id="valToday">0 / 1</div>
-        </div>
-        <div class="stat">
-          <div class="stat-label" id="lblUploadMode">ARCHIVE SYNC</div>
-          <div class="stat-val" id="valUploadMode">MANUAL</div>
-        </div>
-      </div>
 
-      <div class="toolbar">
-        <div class="toolbar-left">
-          <button class="btn btn-primary" id="btnDreamNow" aria-busy="false"><span class="rem-spin" aria-hidden="true"></span><span class="btn-dream-label">{{t.btnDreamNow}}</span></button>
-          <button class="btn" id="btnRefresh">{{t.btnRefresh}}</button>
+        <div class="telemetry">
+          <div class="stat" id="statState">
+            <div class="stat-label" id="lblState">REM STATUS</div>
+            <div class="stat-val" id="valState">STANDBY</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label" id="lblFragments">MEMORY TRACES</div>
+            <div class="stat-val" id="valFragments">0 conv · 0 traces</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label" id="lblToday">TODAY DREAMS</div>
+            <div class="stat-val" id="valToday">0 / 1</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label" id="lblUploadMode">ARCHIVE SYNC</div>
+            <div class="stat-val" id="valUploadMode">MANUAL</div>
+          </div>
         </div>
-        <div class="toolbar-right">
-          <span class="meta" id="nextHint"></span>
+
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <button class="btn btn-primary" id="btnDreamNow" aria-busy="false"><span class="rem-spin" aria-hidden="true"></span><span class="btn-dream-label">{{t.btnDreamNow}}</span></button>
+            <button class="btn" id="btnRefresh">{{t.btnRefresh}}</button>
+          </div>
+          <div class="toolbar-right">
+            <span class="meta" id="nextHint"></span>
+          </div>
         </div>
       </div>
 
@@ -162,6 +180,6 @@
   </div>
 
   <script id="boot-config" type="application/json">{{bootConfig}}</script>
-  <script src="app.js" defer></script>
+  <script src="app.js?b={{buildId}}" defer></script>
 </body>
 </html>

@@ -261,6 +261,12 @@ button, input, select {
   border-color: var(--accent);
   color: var(--accent);
 }
+/* Journal console: the same two controls and the same state are rendered in
+   two weights. The full telemetry + toolbar is the desktop layout; the
+   narrow strip collapses both into one row so the plates, not the gauges,
+   own the sidebar. Both copies live in the DOM at all times. */
+.console-strip { display: none; }
+
 .telemetry {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
@@ -871,6 +877,86 @@ button, input, select {
   .pending-bar::after {
     left: 34%;
   }
+}
+
+/* --- Narrow journal console -------------------------------------------
+   Below 760px the four telemetry plates stop being worth their vertical
+   space: the sidebar is there to browse dreams, not to stare at gauges.
+   One strip carries the two live signals and the two actions; the rest of
+   the state remains in the settings screen where it belongs.
+   Two breakpoints: 2x2 telemetry for medium widths, strip for narrow ones. */
+@media (max-width: 760px) {
+  .telemetry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .telemetry,
+  #view-journal > .console > .toolbar { display: none; }
+
+  .console-strip {
+    display: block;
+    padding: 9px 10px;
+    margin-bottom: 12px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+  }
+  .strip-status {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-height: 18px;
+  }
+  .strip-dot {
+    width: 6px;
+    height: 6px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .strip-key {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .strip-status strong {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .strip-sep {
+    width: 1px;
+    height: 12px;
+    background: var(--line);
+    margin: 0 2px;
+  }
+  .strip-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .strip-actions .btn { flex: 1; justify-content: center; }
+  .btn-compact { padding: 6px 10px; font-size: 12px; }
+  .strip-hint {
+    display: block;
+    margin-top: 6px;
+    font-size: 10.5px;
+    line-height: 1.4;
+  }
+  /* The strip is the progress surface on narrow screens, so the big
+     placeholder plate would be a second, expensive clock. */
+  #dreamPending { display: none; }
+}
+/* While a dream is synthesizing, the strip's dot breathes just like the
+   full telemetry chip does. */
+.console-strip.is-dreaming .strip-dot {
+  animation: rem-pulse 1.15s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .console-strip.is-dreaming .strip-dot { animation: none; }
 }
 
 [hidden] { display: none !important; }

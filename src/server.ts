@@ -6,7 +6,7 @@ import {
   fetchWithTimeout,
 } from "./config.ts";
 import { listGatewayModels } from "./dreamer.ts";
-import { getAppCss, getAppJs, renderAppHtml } from "./ui/appHtml.ts";
+import { getAppCss, getAppJs, getBuildId, renderAppHtml } from "./ui/appHtml.ts";
 import { resolveUiLang } from "./ui/i18n.ts";
 import { castEmpathyVote, fetchPublicGallery } from "./uploader.ts";
 import { openExternalUrl } from "./shell.ts";
@@ -157,7 +157,13 @@ export function createServiceHandler(
     // which forwards the host's own language setting — there is no in-page switch.
     if (method === "GET" && (pathname === "/" || pathname === "/index.html")) {
       const lang = resolveUiLang(url.searchParams.get("lang"));
-      return new Response(renderAppHtml(lang, runtime.store.getConfig().cyberDreamUrl, clientToken), {
+      const html = renderAppHtml(
+        lang,
+        runtime.store.getConfig().cyberDreamUrl,
+        clientToken,
+        getBuildId(),
+      );
+      return new Response(html, {
         status: 200,
         headers: {
           "Content-Type": "text/html; charset=utf-8",
@@ -192,9 +198,10 @@ export function createServiceHandler(
       });
     }
 
-    // Health check
+    // Health check. The build id rides along so an open page can tell a
+    // reloaded plugin from the one it was rendered by (see getBuildId).
     if (method === "GET" && pathname === "/api/health") {
-      return jsonResponse({ ok: true, status: runtime.getStatus() });
+      return jsonResponse({ ok: true, build: getBuildId(), status: runtime.getStatus() });
     }
 
     // Combined state for UI
@@ -208,6 +215,7 @@ export function createServiceHandler(
       }
       return jsonResponse(
         {
+          build: getBuildId(),
           status: runtime.getStatus(),
           config: {
             ...cfg,

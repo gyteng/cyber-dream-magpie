@@ -198,12 +198,20 @@ export async function loadState(
     const retryNote = st.failureStreak
       ? I18N.retryHint.replace("{n}", String(st.failureStreak))
       : "";
-    const nextHint = $("nextHint");
-    if (nextHint) {
-      nextHint.textContent =
-        (st.nextEligibleAt ? I18N.nextHintPrefix + formatLocalStamp(st.nextEligibleAt) : "") +
-        retryNote;
+    const nextHintText =
+      (st.nextEligibleAt ? I18N.nextHintPrefix + formatLocalStamp(st.nextEligibleAt) : "") +
+      retryNote;
+    for (const hintId of ["nextHint", "nextHintStrip"]) {
+      const nextHint = $(hintId);
+      if (nextHint) nextHint.textContent = nextHintText;
     }
+    // The narrow strip mirrors only the two signals that change as events:
+    // the REM state and today's quota. Trace counts and archive mode are
+    // configuration, so they stay in the full telemetry panel instead.
+    const stripState = $("stripState");
+    if (stripState) stripState.textContent = $("valState")?.textContent || "STANDBY";
+    const stripToday = $("stripToday");
+    if (stripToday) stripToday.textContent = $("valToday")?.textContent || "0 / 1";
 
     // Status polls every 15s; announce a given error once, not every time.
     if (st.lastError) {
@@ -228,7 +236,7 @@ export function bindJournalEvents(reloadState: () => Promise<void>): void {
   // Trigger REM sleep now. The POST does not answer until the dream is
   // finished (10–30s), so everything the user sees during that window has
   // to be set up front — and locked, so a stale poll can't unlock it.
-  $("btnDreamNow")?.addEventListener("click", async () => {
+  const triggerDream = async () => {
     if (dreamInProgress()) return;
     setDreamLock(true);
     applyDreaming(true);
@@ -256,11 +264,15 @@ export function bindJournalEvents(reloadState: () => Promise<void>): void {
         showToast(I18N.msgDreamFail + message, "error");
       }
     }
-  });
+  };
 
-  $("btnRefresh")?.addEventListener("click", () => {
-    void reloadState();
-  });
+  for (const btnId of ["btnDreamNow", "btnDreamNowStrip"]) {
+    $(btnId)?.addEventListener("click", () => void triggerDream());
+  }
+
+  for (const btnId of ["btnRefresh", "btnRefreshStrip"]) {
+    $(btnId)?.addEventListener("click", () => void reloadState());
+  }
 
   $("btnClearFragments")?.addEventListener("click", async () => {
     await api("api/fragments", { method: "DELETE" });

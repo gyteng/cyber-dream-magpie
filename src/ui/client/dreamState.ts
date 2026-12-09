@@ -128,17 +128,26 @@ export function applyDreaming(on: boolean): void {
   const was = dreaming;
   dreaming = on;
 
-  const btn = $<HTMLButtonElement>("btnDreamNow");
-  if (btn) {
-    btn.classList.toggle("is-dreaming", on);
-    btn.disabled = on;
-    btn.setAttribute("aria-busy", on ? "true" : "false");
-    const label = btn.querySelector(".btn-dream-label");
-    if (label) label.textContent = on ? I18N.btnDreaming : I18N.btnDreamNow;
+  // The same action is rendered twice: as the full toolbar button on wide
+  // layouts and as the compact strip button on narrow ones. Both sit in the
+  // DOM at all times (CSS picks which one is visible), so both must report
+  // the same lock state — otherwise the hidden copy could be clicked after a
+  // resize while a dream is already running.
+  for (const btnId of ["btnDreamNow", "btnDreamNowStrip"]) {
+    const btn = $<HTMLButtonElement>(btnId);
+    if (btn) {
+      btn.classList.toggle("is-dreaming", on);
+      btn.disabled = on;
+      btn.setAttribute("aria-busy", on ? "true" : "false");
+      const label = btn.querySelector(".btn-dream-label");
+      if (label) label.textContent = on ? I18N.btnDreaming : I18N.btnDreamNow;
+    }
   }
 
   const pill = $("remPill");
   if (pill) pill.hidden = !on;
+  const strip = document.querySelector(".console-strip");
+  if (strip) strip.classList.toggle("is-dreaming", on);
 
   const stat = $("statState");
   if (stat) stat.classList.toggle("is-dreaming", on);
