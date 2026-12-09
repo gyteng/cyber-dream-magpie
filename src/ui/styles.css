@@ -61,10 +61,13 @@ body {
 .wrap {
   max-width: 1120px;
   margin: 0 auto;
-  /* The top inset lives on the header instead (see below), which keeps the
-     resting layout identical while letting the bar carry its own padding
-     once it is pinned. */
-  padding: 6px 20px 40px;
+  /* No top inset, deliberately. Any gap above a sticky bar inside the same
+     scroll box is travel: the bar has to slide that distance before it docks,
+     and on a fractional device-pixel ratio (Windows at 150%) it can only do
+     so in uneven steps — which reads as a shudder. Flush from the first
+     pixel, it never moves relative to the viewport at all. The breathing
+     room now lives inside the bar as padding. */
+  padding: 0 20px 40px;
 }
 /* The header is the only way between the three views, and the journal runs
    long enough to lose it — so it stays pinned to the top of the panel and
@@ -83,10 +86,22 @@ header {
      the brand and tabs inside keep their original alignment. */
   margin: 0 -20px 16px;
   padding: 12px 20px;
-  border-bottom: 1px solid var(--line);
+  /* The hairline is painted, not bordered. A 1px border at a 1.5 device-pixel
+     ratio is laid out as 0.667px, which leaves the bar's height fractional and
+     puts its bottom edge on half a device pixel — the line then wavers. A
+     shadow keeps the bar on whole pixels and still draws the same line. */
+  border-bottom: none;
+  box-shadow: 0 1px 0 var(--line);
   background: var(--header-bg);
   -webkit-backdrop-filter: blur(14px) saturate(1.15);
   backdrop-filter: blur(14px) saturate(1.15);
+  /* A pinned bar must land on whole device pixels. Its own layer stops the
+     compositor re-snapping the raster (and the blur behind it) as the band
+     docks, which is what made it shudder for the first few pixels of a
+     scroll. Paired with the integral line heights below. */
+  will-change: transform;
+  transform: translateZ(0);
+  backface-visibility: hidden;
 }
 /* Whatever the platform cannot blur still gets a solid band underneath, so
    the text never sits on top of an image. */
@@ -119,6 +134,9 @@ header {
 .brand small {
   display: block;
   font-size: 11px;
+  /* Whole pixels, not 11 x 1.5 = 16.5: a fractional line box makes the pinned
+     bar's height fractional, and its hairline then wavers as the page scrolls. */
+  line-height: 16px;
   color: var(--muted);
   font-family: var(--mono);
 }
@@ -202,6 +220,10 @@ button, input, select {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  /* An integer line box keeps every button on whole pixels. Inheriting 1.5
+     gave a 19.5px box, so the tab row (and the pinned bar holding it) was
+     half a pixel out. */
+  line-height: 18px;
   padding: 6px 12px;
   border-radius: 7px;
   border: 1px solid var(--line);
