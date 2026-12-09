@@ -1,4 +1,4 @@
-import { CLIENT_TOKEN, CLIENT_TOKEN_PARAM, DEFAULT_CYBER_DREAM_URL, MAX_DREAMS_PER_DAY } from "../config.ts";
+import { CLIENT_TOKEN_PARAM, DEFAULT_CYBER_DREAM_URL, MAX_DREAMS_PER_DAY } from "../config.ts";
 import { UI_STRINGS, type UiLang } from "./i18n.ts";
 
 /**
@@ -24,7 +24,11 @@ function escapeAttr(value: string): string {
  * `archiveUrl` is the configured ELECTRIC SHEEP deployment (root = its home
  * page); it powers the "leave the sidebar" links instead of a hard-coded host.
  */
-export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_CYBER_DREAM_URL): string {
+export function renderAppHtml(
+  lang: UiLang = "zh",
+  archiveUrl: string = DEFAULT_CYBER_DREAM_URL,
+  clientToken = "",
+): string {
   const t = UI_STRINGS[lang];
   const homeUrl = escapeAttr(archiveUrl.replace(/\/+$/, "") || DEFAULT_CYBER_DREAM_URL);
   return `<!doctype html>
@@ -811,8 +815,8 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
       // origin), and a custom header would then force a preflight the service
       // refuses, killing the request before the token is ever read. A query
       // parameter needs no preflight and survives any proxy.
-      const CLIENT_TOKEN = "${CLIENT_TOKEN}";
-      const CLIENT_TOKEN_PARAM = "${CLIENT_TOKEN_PARAM}";
+      const CLIENT_TOKEN = ${JSON.stringify(clientToken)};
+      const CLIENT_TOKEN_PARAM = ${JSON.stringify(CLIENT_TOKEN_PARAM)};
 
       function withToken(path) {
         const sep = path.indexOf("?") === -1 ? "?" : "&";
@@ -823,6 +827,17 @@ export function renderAppHtml(lang: UiLang = "zh", archiveUrl: string = DEFAULT_
         const res = await fetch(withToken(path), init || {});
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
+          if (res.status === 403 && data && data.error === "Missing client credentials") {
+            try {
+              const key = "cyber_dream_reloaded_at";
+              const now = Date.now();
+              const prev = Number(sessionStorage.getItem(key) || "0");
+              if (!Number.isFinite(prev) || now - prev > 10000) {
+                sessionStorage.setItem(key, String(now));
+                location.reload();
+              }
+            } catch {}
+          }
           throw new Error(data.error || ("HTTP " + res.status));
         }
         return data;

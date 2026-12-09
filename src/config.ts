@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
 import type { PluginConfig } from "./types.ts";
 
 export const DEFAULT_PORT = 3489;
@@ -13,12 +12,16 @@ export const INTERNAL_SYNTHESIS_SENTINEL = "[CYBER_DREAM_REM_SYNTHESIS]";
  * Proof that a JSON API call comes from our own sidebar page rather than from
  * some page that happens to be able to reach 127.0.0.1.
  *
- * The primary proof is `CLIENT_TOKEN` in the query string. It has to travel in
+ * The primary proof is the client token in the query string. It has to travel in
  * the URL rather than in a header because the page may be served through the
  * host's service proxy, which is free to drop headers it does not recognise.
  * A cross-origin page cannot read the token (it lives in this page's own
  * markup, which that page cannot see), so knowing it is what proves the caller
  * is our page.
+ *
+ * The token is persisted per dataDir in `DreamStore` rather than regenerated on
+ * every process start, so plugin updates / reloads do not invalidate an
+ * already-open sidebar page.
  *
  * The custom header and the browser's `Sec-Fetch-Site` are accepted as
  * alternates for callers that do not go through a proxy. `Origin` alone is
@@ -28,8 +31,6 @@ export const INTERNAL_SYNTHESIS_SENTINEL = "[CYBER_DREAM_REM_SYNTHESIS]";
 export const CLIENT_AUTH_HEADER = "X-Cyber-Dream-Client";
 export const CLIENT_AUTH_VALUE = "1";
 export const CLIENT_TOKEN_PARAM = "c";
-/** Per-process secret embedded in the served page; regenerated on every start. */
-export const CLIENT_TOKEN = randomUUID().replace(/-/g, "");
 
 /** How high the daily auto-dream cap may go; the settings input stops where this does. */
 export const MAX_DREAMS_PER_DAY = 24;

@@ -1,7 +1,6 @@
 import {
   CLIENT_AUTH_HEADER,
   CLIENT_AUTH_VALUE,
-  CLIENT_TOKEN,
   CLIENT_TOKEN_PARAM,
   discoverMagpieImageModel,
   fetchWithTimeout,
@@ -100,8 +99,8 @@ function hasSameOriginProof(req: Request): boolean {
  * 3. `Sec-Fetch-Site: same-origin|none` (browser-attested, unproxyable only
  *    when nothing rewrites it).
  */
-function hasClientProof(req: Request, url: URL): boolean {
-  if (url.searchParams.get(CLIENT_TOKEN_PARAM) === CLIENT_TOKEN) return true;
+function hasClientProof(req: Request, url: URL, clientToken: string): boolean {
+  if (url.searchParams.get(CLIENT_TOKEN_PARAM) === clientToken) return true;
   if (req.headers.get(CLIENT_AUTH_HEADER) === CLIENT_AUTH_VALUE) return true;
   return hasSameOriginProof(req);
 }
@@ -121,6 +120,7 @@ export function createServiceHandler(
   fetchFn: typeof fetch = fetch,
   openUrl: (url: string) => boolean = openExternalUrl,
 ) {
+  const clientToken = runtime.store.getClientToken();
   return async function handleRequest(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const pathname = url.pathname;
@@ -149,7 +149,7 @@ export function createServiceHandler(
     // alone cannot supply it: a sandboxed iframe or a `file://` document arrives
     // as `Origin: null`, which any page can present, so trusting it would hand
     // the dream journal and settings to any website.
-    if (pathname.startsWith("/api/") && !isProbeOrImageRoute(pathname) && !hasClientProof(req, url)) {
+    if (pathname.startsWith("/api/") && !isProbeOrImageRoute(pathname) && !hasClientProof(req, url, clientToken)) {
       return jsonResponse({ error: "Missing client credentials" }, 403, origin);
     }
 
@@ -157,7 +157,7 @@ export function createServiceHandler(
     // which forwards the host's own language setting — there is no in-page switch.
     if (method === "GET" && (pathname === "/" || pathname === "/index.html")) {
       const lang = resolveUiLang(url.searchParams.get("lang"));
-      return new Response(renderAppHtml(lang, runtime.store.getConfig().cyberDreamUrl), {
+      return new Response(renderAppHtml(lang, runtime.store.getConfig().cyberDreamUrl, clientToken), {
         status: 200,
         headers: {
           "Content-Type": "text/html; charset=utf-8",

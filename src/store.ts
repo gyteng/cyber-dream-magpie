@@ -22,11 +22,46 @@ interface PersistedState {
 
 const MAX_FRAGMENTS = 64;
 const MAX_DREAMS = 200;
+const CLIENT_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
+
+function loadOrCreateClientToken(dataDir: string): string {
+  const tokenPath = path.join(dataDir, "client-token");
+  try {
+    const existing = fs.readFileSync(tokenPath, "utf8").trim();
+    if (CLIENT_TOKEN_PATTERN.test(existing)) return existing;
+  } catch {
+    // Missing or unreadable; create below.
+  }
+
+  const token = randomUUID().replace(/-/g, "");
+  try {
+    fs.mkdirSync(dataDir, { recursive: true });
+    // Exclusive create avoids clobbering a token written concurrently by a sibling process.
+    fs.writeFileSync(tokenPath, token, { encoding: "utf8", mode: 0o600, flag: "wx" });
+    return token;
+  } catch (err) {
+    if (err && typeof err === "object" && (err as { code?: unknown }).code === "EEXIST") {
+      try {
+        const existing = fs.readFileSync(tokenPath, "utf8").trim();
+        if (CLIENT_TOKEN_PATTERN.test(existing)) return existing;
+      } catch {
+        // Fall back to rewriting below if unreadable.
+      }
+      try {
+        fs.writeFileSync(tokenPath, token, { encoding: "utf8", mode: 0o600 });
+      } catch {
+        // Fall back to in-memory token.
+      }
+    }
+    return token;
+  }
+}
 
 export class DreamStore {
   readonly dataDir: string;
   readonly imagesDir: string;
   private readonly statePath: string;
+  private readonly clientToken: string;
   private state: PersistedState;
 
   constructor(dataDir: string, initialOverrides?: Partial<PluginConfig>) {
@@ -34,7 +69,12 @@ export class DreamStore {
     this.imagesDir = path.join(dataDir, "images");
     this.statePath = path.join(dataDir, "state.json");
     fs.mkdirSync(this.imagesDir, { recursive: true });
+    this.clientToken = loadOrCreateClientToken(this.dataDir);
     this.state = this.load(initialOverrides);
+  }
+
+  getClientToken(): string {
+    return this.clientToken;
   }
 
   private load(initialOverrides?: Partial<PluginConfig>): PersistedState {

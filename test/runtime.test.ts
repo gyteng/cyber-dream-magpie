@@ -5,7 +5,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 import {
   CLIENT_AUTH_HEADER,
   CLIENT_AUTH_VALUE,
-  CLIENT_TOKEN,
   CLIENT_TOKEN_PARAM,
   DEFAULT_CYBER_DREAM_URL,
   MAX_DREAMS_PER_DAY,
@@ -523,8 +522,9 @@ describe("dreamer, scheduler & local HTTP service", () => {
 
     // The token from the page's own markup is the proof that survives a proxy
     // dropping headers: it rides in the URL, and bare 403s must not leak it.
+    const clientToken = store.getClientToken();
     const tokenRes = await handle(
-      new Request(`http://127.0.0.1:3489/api/state?${CLIENT_TOKEN_PARAM}=${CLIENT_TOKEN}`),
+      new Request(`http://127.0.0.1:3489/api/state?${CLIENT_TOKEN_PARAM}=${clientToken}`),
     );
     expect(tokenRes.status).toBe(200);
     const wrongTokenRes = await handle(
@@ -561,8 +561,28 @@ describe("dreamer, scheduler & local HTTP service", () => {
     expect(html).not.toContain("data-delete=");
     // The page must carry the very token the service demands, or every panel
     // call would 403 — the failure that looks like "panel state load failed".
-    expect(html).toContain(CLIENT_TOKEN);
+    expect(html).toContain(clientToken);
     expect(html).toContain(CLIENT_TOKEN_PARAM);
+  });
+
+  test("persists client token across DreamStore restarts", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cyber-dream-token-test-"));
+    tempDirs.push(dir);
+    const firstStore = new DreamStore(dir);
+    const firstToken = firstStore.getClientToken();
+    expect(firstToken.length).toBeGreaterThanOrEqual(16);
+    expect(fs.existsSync(path.join(dir, "client-token"))).toBe(true);
+
+    // Simulates a plugin update / process restart reusing the same dataDir:
+    // an already-open sidebar holding firstToken must still authenticate.
+    const restartedStore = new DreamStore(dir);
+    expect(restartedStore.getClientToken()).toBe(firstToken);
+
+    const handle = createServiceHandler(new DreamRuntime(restartedStore));
+    const res = await handle(
+      new Request(`http://127.0.0.1:3489/api/state?${CLIENT_TOKEN_PARAM}=${firstToken}`),
+    );
+    expect(res.status).toBe(200);
   });
 
   test("backs up corrupt state.json instead of silently overwriting", () => {
