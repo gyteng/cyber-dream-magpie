@@ -576,6 +576,252 @@ export function renderAppHtml(
       border-radius: 10px;
       color: var(--muted);
     }
+
+    /* ------------------------------------------------------------------
+       REM synthesis feedback.
+       A dream takes 10–30s through the gateway, and the POST only answers at
+       the very end. So the page has to say "working" in three places at once:
+       the trigger button, the REM STATUS chip (and the header pill, so the
+       other tabs see it too), and a placeholder plate holding the slot the
+       new dream will occupy. Everything here is decorative; the real state
+       is the server's synthesizing flag.
+       ------------------------------------------------------------------ */
+    @keyframes rem-breathe {
+      0%, 100% { opacity: .22; transform: scale(.9); }
+      50%      { opacity: .6;  transform: scale(1.05); }
+    }
+    @keyframes rem-scan {
+      0%   { transform: translateY(-110%); opacity: 0; }
+      12%  { opacity: 1; }
+      88%  { opacity: 1; }
+      100% { transform: translateY(320%); opacity: 0; }
+    }
+    @keyframes rem-pulse {
+      0%, 100% { box-shadow: 0 0 0 0 var(--accent-soft); opacity: 1; }
+      50%      { box-shadow: 0 0 0 4px var(--accent-soft); opacity: .5; }
+    }
+    @keyframes rem-sweep {
+      0%   { transform: translateX(-110%); }
+      100% { transform: translateX(320%); }
+    }
+    @keyframes rem-shimmer {
+      from { background-position: 140% 0; }
+      to   { background-position: -140% 0; }
+    }
+    @keyframes rem-fade-in {
+      from { opacity: 0; transform: translateY(-2px); }
+      to   { opacity: 1; transform: none; }
+    }
+    @keyframes card-born {
+      from { opacity: 0; transform: translateY(-6px) scale(.99); }
+      to   { opacity: 1; transform: none; }
+    }
+
+    /* The trigger reports its own state; it must not read as "greyed out and
+       broken" for half a minute, so it keeps the accent while it spins. */
+    .btn.is-dreaming,
+    .btn.is-dreaming:disabled {
+      opacity: 1;
+      cursor: progress;
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .rem-spin {
+      display: none;
+      width: 11px;
+      height: 11px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      border: 2px solid currentColor;
+      border-top-color: transparent;
+      opacity: .95;
+    }
+    .btn.is-dreaming .rem-spin {
+      display: inline-block;
+      animation: spin .8s linear infinite;
+    }
+    /* Header pill: the only dream-state signal the archive/settings tabs get. */
+    .rem-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      animation: rem-fade-in .2s ease-out;
+    }
+    .rem-pill::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: rem-pulse 1.15s ease-in-out infinite;
+    }
+
+    /* The status chip stops being a static word and starts breathing. */
+    .stat.is-dreaming {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      transition: background .2s, border-color .2s;
+    }
+    .stat.is-dreaming .stat-val {
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .stat.is-dreaming .stat-val::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: rem-pulse 1.15s ease-in-out infinite;
+    }
+
+    /* Placeholder plate: same geometry as a real card, so nothing jumps when
+       the image lands in its place. */
+    .card.is-pending {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent-soft), 0 12px 32px rgba(0, 0, 0, .35);
+    }
+    .card.is-pending .img-wrap {
+      isolation: isolate;
+    }
+    /* Faint CRT lattice — the same green grid the dreams are built on. */
+    .pending-field {
+      position: absolute;
+      inset: 0;
+      background-image:
+        repeating-linear-gradient(0deg, var(--accent-soft) 0 1px, transparent 1px 20px),
+        repeating-linear-gradient(90deg, var(--accent-soft) 0 1px, transparent 1px 20px);
+      opacity: .5;
+    }
+    .pending-glow {
+      position: absolute;
+      inset: -30%;
+      background: radial-gradient(circle at 50% 50%, var(--accent-soft), transparent 62%);
+      animation: rem-breathe 3.4s ease-in-out infinite;
+    }
+    /* The scan line: one pass = one "reading the latent space" beat. */
+    .pending-scan {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 26%;
+      background: linear-gradient(180deg, transparent 0%, var(--accent-soft) 65%, var(--accent) 100%);
+      opacity: .55;
+      animation: rem-scan 2.8s cubic-bezier(.4, .05, .5, .95) infinite;
+    }
+    .pending-label {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 0 14px;
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+      color: var(--accent);
+      text-shadow: 0 0 12px var(--accent-soft);
+    }
+    .pending-elapsed {
+      font-size: 9.5px;
+      letter-spacing: .1em;
+      color: var(--muted);
+      text-shadow: none;
+      font-variant-numeric: tabular-nums;
+      opacity: .9;
+    }
+    /* Indeterminate progress: must never imply a percentage it can't know. */
+    .pending-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2px;
+      background: var(--accent-soft);
+      overflow: hidden;
+    }
+    .pending-bar::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 32%;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      animation: rem-sweep 1.5s ease-in-out infinite;
+    }
+    /* Skeleton text rows where the monologue and the trigger will be. */
+    .pending-lines {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin: 2px 0 6px;
+    }
+    .pending-lines span {
+      height: 8px;
+      border-radius: 4px;
+      background-image: linear-gradient(
+        90deg,
+        var(--panel-2) 0%,
+        var(--accent-soft) 45%,
+        var(--panel-2) 90%
+      );
+      background-size: 220% 100%;
+      background-repeat: no-repeat;
+      animation: rem-shimmer 1.7s linear infinite;
+    }
+    .pending-lines span:nth-child(2) { width: 82%; }
+    .pending-lines span:nth-child(3) { width: 56%; }
+    .pending-copy {
+      color: var(--accent);
+      font-weight: 500;
+    }
+    .pending-hint {
+      margin-top: auto;
+    }
+    /* The plate that just landed announces itself once. */
+    .card.born {
+      animation: card-born .45s cubic-bezier(.2, .8, .2, 1) both;
+    }
+
+    /* Respect the OS setting: keep the shape, drop the motion. */
+    @media (prefers-reduced-motion: reduce) {
+      .pending-glow,
+      .pending-bar::after,
+      .pending-lines span,
+      .rem-pill::before,
+      .stat.is-dreaming .stat-val::before,
+      .btn.is-dreaming .rem-spin,
+      .card.born {
+        animation: none !important;
+      }
+      .pending-scan {
+        animation: none !important;
+        transform: translateY(160%);
+      }
+      /* Park the progress sliver in the middle instead of off-canvas. */
+      .pending-bar::after {
+        left: 34%;
+      }
+    }
+
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -601,6 +847,7 @@ export function renderAppHtml(
           <button class="btn" data-tab="archive" id="tabArchive">${t.tabArchive}</button>
           <button class="btn" data-tab="settings" id="tabSettings">${t.tabSettings}</button>
         </div>
+        <span class="rem-pill" id="remPill" hidden aria-hidden="true">${t.remPill}</span>
         <span class="nav-sep" aria-hidden="true"></span>
         <a class="link-out" id="linkHome" href="${homeUrl}" data-external="${homeUrl}" target="_blank" rel="noopener noreferrer">${t.linkHomepage}</a>
       </div>
@@ -610,7 +857,7 @@ export function renderAppHtml(
 
     <section id="view-journal">
       <div class="telemetry">
-        <div class="stat">
+        <div class="stat" id="statState">
           <div class="stat-label" id="lblState">REM STATUS</div>
           <div class="stat-val" id="valState">STANDBY</div>
         </div>
@@ -630,7 +877,7 @@ export function renderAppHtml(
 
       <div class="toolbar">
         <div class="toolbar-left">
-          <button class="btn btn-primary" id="btnDreamNow">${t.btnDreamNow}</button>
+          <button class="btn btn-primary" id="btnDreamNow" aria-busy="false"><span class="rem-spin" aria-hidden="true"></span><span class="btn-dream-label">${t.btnDreamNow}</span></button>
           <button class="btn" id="btnRefresh">${t.btnRefresh}</button>
         </div>
         <div class="toolbar-right">
@@ -779,6 +1026,136 @@ export function renderAppHtml(
       /** The background error already announced, so polling doesn't re-toast it. */
       let shownStateError = "";
 
+      // ---- REM synthesis state -------------------------------------------
+      // dreaming is what the page shows. It is derived from two sources:
+      // the server's synthesizing flag (covers ambient/auto dreams) and
+      // dreamLock, set synchronously by a click. The lock exists because
+      // the 15s status poll can answer a request that left BEFORE the click
+      // and would otherwise re-enable the button mid-synthesis.
+      let dreaming = false;
+      let dreamLock = false;
+      let dreamStartedAt = 0;
+      let dreamElapsedTimer = 0;
+      let dreamJustFinished = false;
+      let lastDreamSignature = null;
+
+      /** Did the click actually start something? Guarded by the lock too. */
+      function dreamInProgress() {
+        return dreamLock || dreaming;
+      }
+
+      /**
+       * Single source of truth for every "a dream is being synthesized" cue.
+       * Called from loadState(), the fast status poll and the click handler —
+       * all of them may pass a stale answer, which is why the lock wins.
+       */
+      function applyDreaming(on) {
+        on = Boolean(on);
+        const was = dreaming;
+        dreaming = on;
+
+        const btn = $("btnDreamNow");
+        if (btn) {
+          btn.classList.toggle("is-dreaming", on);
+          btn.disabled = on;
+          btn.setAttribute("aria-busy", on ? "true" : "false");
+          const label = btn.querySelector(".btn-dream-label");
+          if (label) label.textContent = on ? I18N.btnDreaming : I18N.btnDreamNow;
+        }
+
+        const pill = $("remPill");
+        if (pill) pill.hidden = !on;
+
+        const stat = $("statState");
+        if (stat) stat.classList.toggle("is-dreaming", on);
+        const val = $("valState");
+        if (val) {
+          val.textContent = on
+            ? "DREAMING…"
+            : cachedConfig && cachedConfig.autoDreamEnabled
+              ? "REM ARMED"
+              : "MANUAL";
+        }
+
+        if (on && !was) {
+          dreamStartedAt = Date.now();
+          ensurePendingCard();
+          startElapsed();
+          const empty = $("dreamEmpty");
+          if (empty) empty.hidden = true;
+        } else if (!on && was) {
+          stopElapsed();
+          const card = $("dreamPending");
+          if (card) card.remove();
+          dreamJustFinished = true;
+          // The plate that just landed should announce itself; if the dream
+          // failed and nothing landed, the empty hint comes back instead.
+          const grid = $("dreamGrid");
+          const empty = $("dreamEmpty");
+          if (empty) empty.hidden = Boolean(grid && grid.children.length > 0);
+        } else if (on) {
+          // Still dreaming: repair the placeholder after any re-render.
+          ensurePendingCard();
+        }
+      }
+
+      /** The placeholder plate sits in the slot the finished dream will take. */
+      function ensurePendingCard() {
+        const grid = $("dreamGrid");
+        if (!grid) return;
+        if ($("dreamPending")) return;
+        const card = document.createElement("article");
+        card.className = "card is-pending";
+        card.id = "dreamPending";
+        card.innerHTML =
+          '<div class="img-wrap">' +
+          '<div class="pending-field" aria-hidden="true"></div>' +
+          '<div class="pending-glow" aria-hidden="true"></div>' +
+          '<div class="pending-scan" aria-hidden="true"></div>' +
+          '<div class="pending-label">' +
+          '<span role="status" id="dreamPendingCaption"></span>' +
+          '<span class="pending-elapsed" id="dreamElapsed" aria-hidden="true">0s</span>' +
+          '</div>' +
+          '<div class="badge-row"><span class="badge pending">REM</span></div>' +
+          '<div class="pending-bar" aria-hidden="true"></div>' +
+          "</div>" +
+          '<div class="card-body">' +
+          '<p class="monologue pending-copy"></p>' +
+          '<div class="pending-lines" aria-hidden="true"><span></span><span></span><span></span></div>' +
+          '<p class="trigger pending-hint"></p>' +
+          "</div>";
+        // Text goes in as textContent: no markup and no language assumptions
+        // leaking through innerHTML.
+        const caption = card.querySelector("#dreamPendingCaption");
+        if (caption) caption.textContent = I18N.dreamPendingTitle;
+        const copy = card.querySelector(".pending-copy");
+        if (copy) copy.textContent = I18N.dreamPendingDesc;
+        const hint = card.querySelector(".pending-hint");
+        if (hint) hint.textContent = I18N.dreamPendingHint;
+        tickElapsed(card);
+        grid.prepend(card);
+      }
+
+      function tickElapsed(root) {
+        const el = (root || document).querySelector("#dreamElapsed");
+        if (!el) return;
+        const secs = Math.max(0, Math.round((Date.now() - dreamStartedAt) / 1000));
+        el.textContent = secs + "s";
+      }
+
+      // Honest progress: the seconds really elapsed, never a fake percentage.
+      function startElapsed() {
+        stopElapsed();
+        dreamElapsedTimer = setInterval(() => tickElapsed(null), 1000);
+      }
+
+      function stopElapsed() {
+        if (dreamElapsedTimer) {
+          clearInterval(dreamElapsedTimer);
+          dreamElapsedTimer = 0;
+        }
+      }
+
       /** A save's receipt lands on its own button: no new node, no moved row. */
       function saySaved(btn) {
         clearTimeout(savedTimer);
@@ -892,16 +1269,39 @@ export function renderAppHtml(
           .replace(/"/g, "&quot;");
       }
 
+      /** Ids + states only: everything else on a card is immutable once saved. */
+      function dreamSignature(dreams) {
+        return (dreams || [])
+          .map((d) => [d.id, d.uploadState, d.uploadError || "", d.specimenUrl || ""].join("~"))
+          .join("|");
+      }
+
       function renderDreams(dreams) {
         const grid = $("dreamGrid");
         const empty = $("dreamEmpty");
-        if (!dreams || dreams.length === 0) {
+        const list = dreams || [];
+
+        // Polling every 15s used to rebuild the whole grid, which restarted the
+        // placeholder's scan line mid-dream. Repaint only on a real change.
+        const signature = dreamSignature(list);
+        if (signature === lastDreamSignature) return;
+
+        // Keep the live placeholder node across the rebuild so its animation
+        // (and its elapsed clock) survives the repaint.
+        const pending = $("dreamPending");
+        if (pending) pending.remove();
+        lastDreamSignature = signature;
+        const born = dreamJustFinished;
+        dreamJustFinished = false;
+
+        if (list.length === 0) {
           grid.innerHTML = "";
-          empty.hidden = false;
+          if (pending) grid.prepend(pending);
+          empty.hidden = Boolean(pending);
           return;
         }
         empty.hidden = true;
-        grid.innerHTML = dreams.map((d) => {
+        grid.innerHTML = list.map((d) => {
           const stateClass = d.uploadState || "local";
           const errNote = d.uploadError
             ? \`<div class="meta" style="color:var(--danger);">\${escapeHtml(d.uploadError)}</div>\`
@@ -936,6 +1336,11 @@ export function renderAppHtml(
             </article>
           \`;
         }).join("");
+        if (born) {
+          const first = grid.firstElementChild;
+          if (first) first.classList.add("born");
+        }
+        if (pending) grid.prepend(pending);
       }
 
       function renderFragments(frags) {
@@ -976,11 +1381,13 @@ export function renderAppHtml(
           const st = data.status;
           const cfg = data.config;
           populateConfig(cfg, data.magpieDefaults);
-          $("valState").textContent = st.synthesizing ? "DREAMING…" : (cfg.autoDreamEnabled ? "REM ARMED" : "MANUAL");
           $("valFragments").textContent = \`\${st.fragmentCount} / \${cfg.minFragments}\`;
           $("valToday").textContent = \`\${st.todayDreamCount} / \${cfg.maxDreamsPerDay}\`;
           $("valUploadMode").textContent = cfg.autoUploadEnabled ? "AUTO UPLOAD" : "LOCAL FIRST";
-          $("btnDreamNow").disabled = Boolean(st.synthesizing);
+          // The button label/disabled state and the DREAMING chip all live in
+          // one place; a click that already locked the button is never undone
+          // by a status snapshot taken before it.
+          applyDreaming(Boolean(st.synthesizing) || dreamLock);
           $("nextHint").textContent = st.nextEligibleAt
             ? (I18N.nextHintPrefix + formatLocalStamp(st.nextEligibleAt))
             : "";
@@ -1151,18 +1558,31 @@ export function renderAppHtml(
         });
       });
 
-      // Trigger REM sleep now
+      // Trigger REM sleep now. The POST does not answer until the dream is
+      // finished (10–30s), so everything the user sees during that window has
+      // to be set up front — and locked, so a stale poll can't unlock it.
       $("btnDreamNow").addEventListener("click", async () => {
-        $("btnDreamNow").disabled = true;
-        showToast(I18N.msgDreaming, "ok");
+        if (dreamInProgress()) return;
+        dreamLock = true;
+        applyDreaming(true);
+        showToast(I18N.msgDreaming, "");
         try {
           await api("api/dream", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+          dreamLock = false;
           showToast(I18N.msgDreamDone, "ok");
+          // loadState() turns the dreaming cues off and reveals the new plate.
           await loadState();
         } catch (err) {
+          dreamLock = false;
+          // Ask the server what actually happened before crying failure: the
+          // ambient scheduler may have won the race (409), or the request may
+          // have died while the dream kept rendering behind it.
           await loadState();
-          showToast(I18N.msgDreamFail + err.message, "error");
-          $("btnDreamNow").disabled = false;
+          if (dreaming) {
+            showToast(I18N.msgDreamRunning, "");
+          } else {
+            showToast(I18N.msgDreamFail + err.message, "error");
+          }
         }
       });
 
@@ -1347,6 +1767,34 @@ export function renderAppHtml(
           $("settingsError").textContent = I18N.msgConfigFail + err.message;
           $("settingsError").hidden = false;
         }
+      });
+
+      // An ambient dream starts with nobody clicking, so the page has to notice
+      // on its own. api/health carries the same status without the dream
+      // list, and a 3s beat means the button is never offered mid-synthesis.
+      let statusSeq = 0;
+      async function pollDreaming() {
+        if (document.hidden) return;
+        const seq = ++statusSeq;
+        try {
+          const data = await api("api/health");
+          if (seq !== statusSeq) return;
+          const st = (data && data.status) || {};
+          const on = Boolean(st.synthesizing) || dreamLock;
+          const finished = dreaming && !on;
+          applyDreaming(on);
+          // The dream is done: pull the plate that just landed (and the new
+          // fragment buffer) rather than waiting for the 15s full poll.
+          if (finished) await loadState();
+        } catch {
+          // A missed beat is not worth a toast; the full poll reports errors.
+        }
+      }
+      setInterval(pollDreaming, 3000);
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) return;
+        void pollDreaming();
+        if (currentTab === "journal") void loadState();
       });
 
       loadState();

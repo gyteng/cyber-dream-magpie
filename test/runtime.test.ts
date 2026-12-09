@@ -348,6 +348,32 @@ describe("dreamer, scheduler & local HTTP service", () => {
     }
   });
 
+  test("synthesis is legible: button, chip, header pill and placeholder all carry the state", () => {
+    for (const lang of ["zh", "en"] as const) {
+      const html = renderAppHtml(lang, DEFAULT_CYBER_DREAM_URL);
+      // 按钮自带旋转环和可替换的文案，禁用时保持 accent 而不是灰掉。
+      expect(html).toContain('class="rem-spin"');
+      expect(html).toContain('class="btn-dream-label"');
+      expect(html).toMatch(/\.btn\.is-dreaming[\s\S]*?opacity:\s*1/);
+      // 状态卡有独立 id，才能单独挂上呼吸点。
+      expect(html).toContain('id="statState"');
+      // 别的标签页也能看见的顶栏胶囊。
+      expect(html).toContain('id="remPill"');
+      // 占位卡 = 生成中的图像格：扫描线 + 呼吸辉光 + 不确定进度条。
+      expect(html).toContain("@keyframes rem-scan");
+      expect(html).toContain("@keyframes rem-breathe");
+      expect(html).toContain("@keyframes rem-sweep");
+      expect(html).toContain("ensurePendingCard()");
+      // 点击时先上锁再发请求，轮询的旧快照不能把按钮解禁。
+      expect(html).toContain("dreamLock = true");
+      expect(html).toContain("Boolean(st.synthesizing) || dreamLock");
+      // 自动入梦没有点击事件，靠快轮询发现。
+      expect(html).toContain('api("api/health")');
+      // 尊重系统的减少动效设置。
+      expect(html).toContain("prefers-reduced-motion: reduce");
+    }
+  });
+
   test("hands specimen links to the OS browser, rejects anything else", async () => {
     const store = makeTempStore({ cyberDreamUrl: "https://cyber-dream.gyteng.com" });
     const runtime = new DreamRuntime(store);

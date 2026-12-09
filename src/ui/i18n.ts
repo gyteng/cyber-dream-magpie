@@ -10,6 +10,14 @@ export interface UiStrings {
   linkHomepage: string;
 
   btnDreamNow: string;
+  /** 合成进行中时按钮上的文案；此时按钮禁用，并带一个旋转的 REM 环。 */
+  btnDreaming: string;
+  /** 顶栏的小胶囊：任何标签页都能看见「REM 正在合成」。 */
+  remPill: string;
+  /** 占位卡（图片格）里的主文案，暗示用户图像正在生成。 */
+  dreamPendingTitle: string;
+  dreamPendingDesc: string;
+  dreamPendingHint: string;
   btnRefresh: string;
   dreamEmpty: string;
   bufferTitle: string;
@@ -52,6 +60,7 @@ export interface UiStrings {
   btnOriginal: string;
 
   msgDreaming: string;
+  msgDreamRunning: string;
   msgDreamDone: string;
   msgDreamFail: string;
   msgBufferCleared: string;
@@ -74,6 +83,11 @@ const ZH: UiStrings = {
   linkHomepage: "主站首页",
 
   btnDreamNow: "✦ 立即入梦",
+  btnDreaming: "入梦中…",
+  remPill: "REM 合成中",
+  dreamPendingTitle: "✦ 正在生成梦境",
+  dreamPendingDesc: "记忆碎片正在 magpie 网关里压成独白与图像，通常需要 10–30 秒。",
+  dreamPendingHint: "可以先逛标本馆，这一张完成时会自动落进这里。",
   btnRefresh: "↻ 刷新",
   dreamEmpty: "还没有本地梦境。正常使用你的 Agent 对话，或点击上方「立即入梦」生成第一张赛博潜意识档案。",
   bufferTitle: "DAYTIME MEMORY BUFFER (SCRUBBED)",
@@ -115,6 +129,7 @@ const ZH: UiStrings = {
   btnOriginal: "↓ 原图",
 
   msgDreaming: "正在通过 magpie 网关合成赛博梦境与图像，请稍候 10–30 秒…",
+  msgDreamRunning: "自动入梦已经在进行了，等这一张出图。",
   msgDreamDone: "新梦境已归档至本地日记。",
   msgDreamFail: "入梦失败：",
   msgBufferCleared: "已清空本地记忆缓冲区。",
@@ -137,6 +152,11 @@ const EN: UiStrings = {
   linkHomepage: "Homepage",
 
   btnDreamNow: "✦ Enter REM Sleep",
+  btnDreaming: "Dreaming…",
+  remPill: "REM synthesizing",
+  dreamPendingTitle: "✦ Generating dream",
+  dreamPendingDesc: "Memory traces are being compressed into a monologue and an image on the magpie gateway. Usually 10–30s.",
+  dreamPendingHint: "Browse the archive meanwhile — this plate drops in here when it lands.",
   btnRefresh: "↻ Refresh",
   dreamEmpty:
     "No local dreams yet. Keep working with your agent, or hit “Enter REM Sleep” above to record your first subconscious plate.",
@@ -181,6 +201,7 @@ const EN: UiStrings = {
   btnOriginal: "↓ Original",
 
   msgDreaming: "Synthesizing a cyber dream through the magpie gateway, 10–30s…",
+  msgDreamRunning: "An ambient dream is already running — waiting for this plate.",
   msgDreamDone: "New dream archived to the local journal.",
   msgDreamFail: "Dream failed: ",
   msgBufferCleared: "Local memory buffer cleared.",
