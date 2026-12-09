@@ -1,6 +1,6 @@
 {
   "name": "cyber-dream-magpie",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Cyberpunk subconscious dream journal & ambient REM sleep plugin for magpie",
   "type": "module",
   "license": "MIT",
@@ -56,18 +56,7 @@
     },
     "permissions": [
       "providers:list"
-    ],
-    "options": {
-      "port": 3489,
-      "gatewayUrl": "http://127.0.0.1:3425",
-      "autoDreamEnabled": true,
-      "autoUploadEnabled": false,
-      "minFragments": 5,
-      "idleMinutes": 15,
-      "maxDreamsPerDay": 1,
-      "textModel": "",
-      "imageModel": ""
-    }
+    ]
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
