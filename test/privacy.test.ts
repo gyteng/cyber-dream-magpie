@@ -60,6 +60,25 @@ describe("privacy scrubber", () => {
     expect(isInternalDreamRequest({ messages: [{ role: "user", content: "hello" }] })).toBe(false);
   });
 
+  test("strips the agent's message envelope so the real words become the headline", () => {
+    const raw =
+      'User message: "[Message sent-at: 2026-12-09 07:37:55 Wed (UTC, UTC+00:00) sender local time ' +
+      '(= 2026-12-09T07:37:55.809Z); message time is not event/due/completion time.]\n\n' +
+      "[Context: <reminder>Authoritative Local DateTime: 2026-12-09 15:37:55</reminder>]\n\n" +
+      "帮我看看钩子为什么一直只有一个会话";
+
+    const scrubbed = scrubForMemory(raw, 160);
+    expect(scrubbed).not.toContain("Message sent-at");
+    expect(scrubbed).not.toContain("User message");
+    expect(scrubbed).not.toContain("Authoritative Local DateTime");
+    expect(scrubbed).toContain("钩子为什么一直只有一个会话");
+
+    // The envelope must be dropped *before* the length clamp, otherwise a long
+    // sent-at stamp alone fills the budget and the real request is lost.
+    const tight = scrubForMemory(raw, 20);
+    expect(tight.startsWith("帮我看看")).toBe(true);
+  });
+
   test("extracts reply text from OpenAI, Anthropic, and Responses payloads", () => {
     expect(
       extractTextFromPayload({ choices: [{ message: { content: "openai reply" } }] }),

@@ -13,6 +13,7 @@ import {
 } from "../src/config.ts";
 import { renderAppHtml } from "../src/ui/appHtml.ts";
 import { parseDreamConceptJson, synthesizeDream } from "../src/dreamer.ts";
+import { distinctSessionCount, totalSamples } from "../src/memory.ts";
 import { buildRemSynthesisMessages, rollSubconsciousSeed, selectTraceLines } from "../src/prompts.ts";
 import { DreamRuntime } from "../src/scheduler.ts";
 import { createServiceHandler } from "../src/server.ts";
@@ -875,6 +876,35 @@ describe("dreamer, scheduler & local HTTP service", () => {
       timestamp: "2026-12-08T11:00:00.000Z",
     });
     expect(store.getFragments().length).toBe(2);
+  });
+
+  test("a client that never goes quiet still yields new conversations once an episode runs long", () => {
+    const store = makeTempStore({ sessionGapMinutes: 30, sessionMaxMinutes: 60 });
+    const start = Date.parse("2026-12-08T09:00:00.000Z");
+
+    // One client, one agent, one model, no cwd — every sample looks identical,
+    // and the gaps stay far below `sessionGapMinutes`. Silence alone would keep
+    // all of this in a single fragment forever.
+    for (let i = 0; i < 36; i++) {
+      store.recordFragment({
+        agent: "alma",
+        model: "group/12400-free",
+        summary: `Worked through step ${i} of the sampler rewrite`,
+        queryFingerprint: `q${i}`,
+        timestamp: new Date(start + i * 5 * 60_000).toISOString(),
+      });
+    }
+
+    const buffer = store.getFragments();
+    const sessions = new Set(buffer.map((f) => f.sessionKey));
+    // 36 samples × 5 min = 3 hours, so a 60-minute episode cap means 3 of them.
+    expect(sessions.size).toBe(3);
+    expect(buffer.length).toBe(3);
+    expect(buffer.every((f) => (f.samples ?? 1) > 1)).toBe(true);
+
+    // And that is exactly what makes the breadth gate reachable at all.
+    expect(distinctSessionCount(buffer)).toBe(3);
+    expect(totalSamples(buffer)).toBe(36);
   });
 
   test("a folded conversation keeps later replies as deltas even when the query never changes", () => {

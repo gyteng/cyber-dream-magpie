@@ -34,7 +34,16 @@ export function scrubForMemory(raw: string, maxChars = 160): string {
     // Remove inline code spans (including longer single-line spans)
     .replace(/`[^`]{1,2000}`/g, " ")
     // Collapse XML/HTML-like tags often injected by agent harnesses
-    .replace(/<[^>]{1,120}>/g, " ");
+    .replace(/<[^>]{1,120}>/g, " ")
+    // Agent harnesses wrap the user's words in their own envelope — a sent-at
+    // stamp, injected context, a `User message:` label. Those carry no meaning,
+    // and left in place they become a conversation's permanent headline.
+    .replace(/\[\s*Message sent-at:[^\]]*\]/gi, " ")
+    .replace(/\[\s*Context:[^\]]*\]/gi, " ")
+    .replace(/^\s*(?:User|Human|Assistant)\s+message\s*:\s*/gi, " ")
+    // The envelope's label is often followed by the quote it wrapped the user's
+    // words in, which would otherwise become the headline's first character.
+    .replace(/^[\s"'“”‘’]+|[\s"'“”‘’]+$/g, "");
 
   for (const pattern of SECRET_PATTERNS) {
     text = text.replace(pattern, " ");

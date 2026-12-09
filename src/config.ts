@@ -36,6 +36,20 @@ export const CLIENT_TOKEN_PARAM = "c";
 export const MAX_DREAMS_PER_DAY = 24;
 
 /**
+ * How long one conversation may keep absorbing samples.
+ *
+ * A single client sends identical-looking traffic for hours (same agent, same
+ * model, usually no cwd), so silence alone cannot separate its conversations —
+ * and someone who works without long breaks would stay in session #1 all day,
+ * leaving the `minSessions` gate permanently unsatisfiable. An episode is
+ * therefore also capped in wall-clock time, which is what makes "sessions" mean
+ * "sittings" rather than "the whole day".
+ */
+export const DEFAULT_SESSION_MAX_MINUTES = 60;
+export const MIN_SESSION_MAX_MINUTES = 5;
+export const MAX_SESSION_MAX_MINUTES = 720;
+
+/**
  * The four trigger gates are one decision, not four: "how easily should a dream
  * happen?" Exposing them separately made the panel ask the user to hold a
  * consistency they cannot see (a trace count means nothing without the session
@@ -108,6 +122,7 @@ export const DEFAULT_CONFIG: PluginConfig = {
   autoDreamEnabled: true,
   autoUploadEnabled: false,
   ...DREAM_SENSITIVITY_PRESETS[DEFAULT_SENSITIVITY],
+  sessionMaxMinutes: DEFAULT_SESSION_MAX_MINUTES,
   maxDreamsPerDay: 1,
   textModel: "",
   imageModel: "",
@@ -227,6 +242,12 @@ export function normalizeConfig(
     minSessions: clampInt(src.minSessions, base.minSessions, 1, 20),
     minSpanMinutes: clampInt(src.minSpanMinutes, base.minSpanMinutes, 0, 1440),
     sessionGapMinutes: clampInt(src.sessionGapMinutes, base.sessionGapMinutes, 1, 240),
+    sessionMaxMinutes: clampInt(
+      src.sessionMaxMinutes,
+      base.sessionMaxMinutes,
+      MIN_SESSION_MAX_MINUTES,
+      MAX_SESSION_MAX_MINUTES,
+    ),
     idleMinutes: clampInt(src.idleMinutes, base.idleMinutes, 1, 1440),
     maxDreamsPerDay: clampInt(src.maxDreamsPerDay, base.maxDreamsPerDay, 1, MAX_DREAMS_PER_DAY),
     textModel: cleanString(src.textModel, base.textModel, 128),

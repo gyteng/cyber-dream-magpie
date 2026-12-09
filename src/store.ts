@@ -218,11 +218,24 @@ export class DreamStore {
     return { ...fragment, deltas: [] };
   }
 
-  /** Same conversation = same base key and no longer than `sessionGapMinutes` apart. */
+  /**
+   * Same conversation = same base key, no longer than `sessionGapMinutes` apart,
+   * and no older than `sessionMaxMinutes` from its first sample.
+   */
   private isSameConversation(last: MemoryFragment, base: string, sample: FragmentSample): boolean {
     const separatedBy = Date.parse(sample.timestamp) - Date.parse(last.lastSeenAt ?? last.timestamp);
     if (!Number.isFinite(separatedBy)) return false;
     if (separatedBy > this.state.config.sessionGapMinutes * 60_000) return false;
+
+    // A single client's traffic looks identical all day long (same agent, same
+    // model, often no cwd), so "quiet for 30 minutes" is not the only thing that
+    // ends a conversation — and a user who never goes quiet would otherwise stay
+    // in session #1 forever, which makes the `minSessions` gate unreachable.
+    // An episode therefore also ends once it has run longer than
+    // `sessionMaxMinutes`, measured from its own first sample.
+    const episodeAgeMs = Date.parse(sample.timestamp) - Date.parse(last.timestamp);
+    if (!Number.isFinite(episodeAgeMs)) return false;
+    if (episodeAgeMs > this.state.config.sessionMaxMinutes * 60_000) return false;
 
     if (last.sessionBase) return last.sessionBase === base;
     // Legacy fragment persisted before session bases existed: compare the three

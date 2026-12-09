@@ -21,6 +21,8 @@ export interface PluginConfig {
   minSpanMinutes: number;
   /** Samples from the same conversation further apart than this start a new one. */
   sessionGapMinutes: number;
+  /** Hard cap on how long one conversation may keep absorbing samples. */
+  sessionMaxMinutes: number;
   idleMinutes: number;
   maxDreamsPerDay: number;
   textModel: string;
