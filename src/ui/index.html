@@ -84,10 +84,26 @@
         </div>
       </div>
 
+      <!-- Search + filter + counter. Hidden until the journal groups itself by
+           month, so a small archive keeps the plain plate grid it always had. -->
+      <div class="journal-controls" id="journalControls" hidden>
+        <input class="journal-search" id="journalSearch" type="search" autocomplete="off" spellcheck="false" placeholder="{{t.journalSearch}}" aria-label="{{t.journalSearch}}" />
+        <div class="journal-filters" id="journalFilters" role="group" aria-label="{{t.journalFilterLabel}}">
+          <button class="btn chip is-active" type="button" data-filter="all">{{t.journalFilterAll}}</button>
+          <button class="btn chip" type="button" data-filter="local">{{t.journalFilterLocal}}</button>
+          <button class="btn chip" type="button" data-filter="public">{{t.journalFilterPublic}}</button>
+          <button class="btn chip" type="button" data-filter="failed">{{t.journalFilterFailed}}</button>
+        </div>
+        <span class="meta journal-count" id="journalCount"></span>
+      </div>
+      <!-- One line of explanation when nothing can be shown: no query hits, or
+           every month collapsed. Never replaces the grid itself. -->
+      <div class="journal-hint" id="journalHint" role="status" aria-live="polite" hidden></div>
       <div id="dreamGrid" class="grid"></div>
       <div id="dreamEmpty" class="empty" hidden>
         {{t.dreamEmpty}}
       </div>
+      <button class="btn journal-more" id="journalMore" type="button" hidden></button>
 
       <div class="panel">
         <div class="toolbar" style="margin-bottom:8px;">

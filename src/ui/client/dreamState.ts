@@ -1,6 +1,7 @@
 import type { PluginConfig } from "../../types.ts";
 import { api } from "./api.ts";
 import { $, h, I18N, type HealthResponse } from "./boot.ts";
+import { journalCardHost, mountedPlateCount } from "./views/journalHost.ts";
 
 // ---- REM synthesis state -------------------------------------------
 // dreaming is what the page shows. It is derived from two sources:
@@ -65,7 +66,7 @@ function stopElapsed(): void {
 
 /** The placeholder plate sits in the slot the finished dream will take. */
 export function ensurePendingCard(): void {
-  const grid = $("dreamGrid");
+  const grid = journalCardHost();
   if (!grid || $("dreamPending")) return;
 
   const card = h(
@@ -172,10 +173,11 @@ export function applyDreaming(on: boolean): void {
     if (card) card.remove();
     dreamJustFinished = true;
     // The plate that just landed should announce itself; if the dream
-    // failed and nothing landed, the empty hint comes back instead.
-    const grid = $("dreamGrid");
+    // failed and nothing landed, the empty hint comes back instead. Count
+    // plates rather than containers: a grouped journal wraps them in a
+    // month section, so `children.length` would lie.
     const empty = $("dreamEmpty");
-    if (empty) empty.hidden = Boolean(grid && grid.children.length > 0);
+    if (empty) empty.hidden = mountedPlateCount() > 0;
   } else if (on) {
     // Still dreaming: repair the placeholder after any re-render.
     ensurePendingCard();

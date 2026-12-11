@@ -11,16 +11,51 @@ import {
   setDreamLock,
 } from "../dreamState.ts";
 import { hideToast, showToast } from "../toast.ts";
+import { journalCardHost } from "./journalHost.ts";
+import {
+  monthLabel,
+  PAGE_SIZE,
+  planJournal,
+  type JournalFilter,
+  type JournalPlan,
+  type JournalQuery,
+  type MonthGroup,
+} from "./journalModel.ts";
+import { readJournalPrefs, writeJournalPrefs, type JournalPrefs } from "./journalPrefs.ts";
 
 let lastDreamSignature: string | null = null;
 /** The background error already announced, so polling doesn't re-toast it. */
 let shownStateError = "";
 
+// ---- journal layout state -------------------------------------------
+/** Last list the server handed us; filter changes repaint from here. */
+let currentDreams: LocalDream[] = [];
+let journalQuery: JournalQuery = { text: "", filter: "all" };
+/** Collapse state + load window. Read once, then kept in memory so a browser
+ *  with storage disabled still collapses and expands normally. */
+let journalPrefs: JournalPrefs | null = null;
+/** Plate nodes by dream id, reused across repaints so images never reload. */
+const cardCache = new Map<string, { el: HTMLElement; sig: string }>();
+let searchTimer = 0;
+
+function prefs(): JournalPrefs {
+  if (!journalPrefs) journalPrefs = readJournalPrefs();
+  return journalPrefs;
+}
+
+function savePrefs(next: JournalPrefs): void {
+  journalPrefs = next;
+  writeJournalPrefs(next);
+}
+
+/** Everything on a plate that can change after the dream was saved. */
+function cardSig(d: LocalDream): string {
+  return [d.id, d.uploadState, d.uploadError || "", d.specimenUrl || ""].join("~");
+}
+
 /** Ids + states only: everything else on a card is immutable once saved. */
 function dreamSignature(dreams: LocalDream[] | undefined): string {
-  return (dreams || [])
-    .map((d) => [d.id, d.uploadState, d.uploadError || "", d.specimenUrl || ""].join("~"))
-    .join("|");
+  return (dreams || []).map(cardSig).join("|");
 }
 
 function buildDreamCard(d: LocalDream): HTMLElement {
@@ -109,36 +144,260 @@ function buildDreamCard(d: LocalDream): HTMLElement {
   );
 }
 
-export function renderDreams(dreams: LocalDream[] | undefined): void {
-  const grid = $("dreamGrid");
-  const empty = $("dreamEmpty");
-  if (!grid || !empty) return;
+export function renderDreams(dreams: LocalDream[] | undefined, force = false): void {
   const list = dreams || [];
 
   // Polling every 15s used to rebuild the whole grid, which restarted the
   // placeholder's scan line mid-dream. Repaint only on a real change.
   const signature = dreamSignature(list);
-  if (signature === lastDreamSignature) return;
+  if (!force && signature === lastDreamSignature) return;
+  lastDreamSignature = signature;
+  currentDreams = list;
+  paintJournal();
+}
 
-  // Keep the live placeholder node across the rebuild so its animation
-  // (and its elapsed clock) survives the repaint.
+/**
+ * Repaint from `currentDreams` + the current query and collapse state.
+ *
+ * Every path that changes what is on screen lands here, so there is exactly
+ * one place that decides whether the journal is empty — and it never decides
+ * "empty" while dreams exist: a query with no hits gets its own message, and
+ * an all-collapsed archive keeps its month headers on screen.
+ */
+function paintJournal(): void {
+  const grid = $("dreamGrid");
+  const empty = $("dreamEmpty");
+  if (!grid || !empty) return;
+
+  const born = consumeDreamJustFinished();
+  // Keep the live placeholder node across the rebuild so its animation (and
+  // its elapsed clock) survives the repaint.
   const pending = $("dreamPending");
   if (pending) pending.remove();
-  lastDreamSignature = signature;
-  const born = consumeDreamJustFinished();
 
-  grid.replaceChildren(...list.map(buildDreamCard));
-  if (list.length === 0) {
-    if (pending) grid.prepend(pending);
-    empty.hidden = Boolean(pending);
+  const state = prefs();
+  const plan = planJournal({
+    dreams: currentDreams,
+    query: journalQuery,
+    months: state,
+    limit: state.limit,
+    // A dream in flight or just landed must never be born inside a closed
+    // section the user cannot see.
+    forceNewest: Boolean(pending) || born,
+  });
+
+  pruneCards();
+  mountPlates(grid, plan, born);
+  syncControls(plan);
+  syncNotice(plan);
+  // Mark after mounting, never before: `seen` is what decides which months
+  // still count as new, so a month must be rendered once before it can age out
+  // of the auto-open rule.
+  rememberMonths(plan);
+
+  // The empty hint is only for an archive that really holds nothing; a filter
+  // that matches nothing has its own line above.
+  empty.hidden = currentDreams.length > 0 || Boolean(pending);
+}
+
+/**
+ * Record what this paint taught us: which months have now been on screen, and
+ * which are open.
+ *
+ * Persisting the open set (not just the seen set) matters: a month that opened
+ * itself because it was new would otherwise be "seen but not open" on the next
+ * paint and silently collapse — once as a new month, and again on every repaint
+ * after it.
+ */
+function rememberMonths(plan: JournalPlan): void {
+  if (plan.groups.length === 0) return;
+  const state = prefs();
+  const seen = new Set(state.seen);
+  const expanded = new Set(state.expanded ?? []);
+
+  let grew = state.expanded === null;
+  for (const group of plan.groups) {
+    if (!seen.has(group.key)) {
+      seen.add(group.key);
+      grew = true;
+    }
+    if (plan.expanded.has(group.key) && !expanded.has(group.key)) {
+      expanded.add(group.key);
+      grew = true;
+    }
+  }
+  if (grew) savePrefs({ ...state, seen: Array.from(seen), expanded: Array.from(expanded) });
+}
+
+/** Drop cached plates for dreams the store no longer has (the 200-dream cap). */
+function pruneCards(): void {
+  const live = new Set(currentDreams.map((d) => d.id));
+  for (const id of cardCache.keys()) {
+    if (!live.has(id)) cardCache.delete(id);
+  }
+}
+
+function cardFor(d: LocalDream): HTMLElement {
+  const sig = cardSig(d);
+  const hit = cardCache.get(d.id);
+  if (hit && hit.sig === sig) {
+    // Reusing the node is what keeps a 200-plate archive from re-decoding
+    // every image on a repaint — and what stops a plate from replaying its
+    // entrance every 15 seconds.
+    hit.el.classList.remove("born");
+    return hit.el;
+  }
+  const el = buildDreamCard(d);
+  cardCache.set(d.id, { el, sig });
+  return el;
+}
+
+function mountPlates(grid: HTMLElement, plan: JournalPlan, born: boolean): void {
+  if (plan.density === "flat") {
+    grid.className = "grid";
+    grid.replaceChildren(...plan.visible.map(cardFor));
+  } else {
+    // Same container, two shapes: a flat archive mounts plates straight into
+    // `#dreamGrid`, a grouped one mounts one `.grid` per month inside sections.
+    grid.className = "journal-groups";
+    grid.replaceChildren(...plan.groups.map((group) => buildMonth(group, plan)));
+  }
+
+  const pending = $("dreamPending");
+  const host = journalCardHost();
+  if (pending && host) host.prepend(pending);
+
+  if (born) {
+    grid.querySelector<HTMLElement>(".card:not(.is-pending)")?.classList.add("born");
+  }
+}
+
+function buildMonth(group: MonthGroup, plan: JournalPlan): HTMLElement {
+  const open = plan.expanded.has(group.key);
+  const label = monthLabel(group.key, document.documentElement.lang || "zh");
+  const header = h(
+    "button",
+    {
+      className: "month-toggle",
+      attrs: {
+        type: "button",
+        "data-month-toggle": group.key,
+        "aria-expanded": open ? "true" : "false",
+      },
+    },
+    h("span", { className: "month-caret", attrs: { "aria-hidden": "true" }, text: "▾" }),
+    h("span", { className: "month-name", text: label || group.key }),
+    h("span", {
+      className: "month-count",
+      text: I18N.journalMonthCount.replace("{n}", String(group.dreams.length)),
+    }),
+  );
+
+  // A collapsed month keeps its header and its count but mounts no plates:
+  // the point of collapsing 200 dreams is not building 200 cards.
+  const body = h(
+    "div",
+    { className: "grid month-grid" },
+    ...(open ? group.dreams.map(cardFor) : []),
+  );
+
+  const section = h(
+    "section",
+    { className: "month-group", dataset: { month: group.key } },
+    h("div", { className: "month-head" }, header),
+    body,
+  );
+  if (!open) section.dataset.collapsed = "1";
+  return section;
+}
+
+function monthKeys(): string[] {
+  return Array.from(document.querySelectorAll<HTMLElement>("#dreamGrid [data-month-toggle]"))
+    .map((btn) => btn.dataset.monthToggle || "")
+    .filter(Boolean);
+}
+
+function openMonthKeys(): string[] {
+  return Array.from(document.querySelectorAll<HTMLElement>("#dreamGrid [data-month-toggle]"))
+    .filter((btn) => btn.getAttribute("aria-expanded") === "true")
+    .map((btn) => btn.dataset.monthToggle || "")
+    .filter(Boolean);
+}
+
+function toggleMonth(key: string): void {
+  if (!key) return;
+  // Read what is open from the DOM, not from the saved set: the first toggle
+  // of a session has to start from what the user can actually see.
+  const open = new Set(openMonthKeys());
+  if (open.has(key)) open.delete(key);
+  else open.add(key);
+  savePrefs({ ...prefs(), expanded: Array.from(open) });
+  paintJournal();
+}
+
+/** A new query starts at the newest results, not at whatever window was open. */
+function resetWindow(): void {
+  if (prefs().limit !== PAGE_SIZE) savePrefs({ ...prefs(), limit: PAGE_SIZE });
+}
+
+function syncControls(plan: JournalPlan): void {
+  const controls = $("journalControls");
+  const more = $<HTMLButtonElement>("journalMore");
+  // Small archives keep the plain grid and get none of this — the same pixels
+  // the journal had before any of it existed.
+  const show = plan.density !== "flat";
+  if (controls) controls.hidden = !show;
+  if (!show) {
+    if (more) more.hidden = true;
     return;
   }
 
-  empty.hidden = true;
-  if (born && grid.firstElementChild) {
-    grid.firstElementChild.classList.add("born");
+  document.querySelectorAll<HTMLElement>("#journalFilters [data-filter]").forEach((chip) => {
+    chip.classList.toggle("is-active", (chip.dataset.filter || "all") === journalQuery.filter);
+  });
+
+  const count = $("journalCount");
+  if (count) {
+    count.textContent = I18N.journalCount
+      .replace("{shown}", String(plan.filtered.length))
+      .replace("{total}", String(plan.total));
   }
-  if (pending) grid.prepend(pending);
+
+  if (more) {
+    more.hidden = !plan.hasMore;
+    if (plan.hasMore) {
+      more.textContent = I18N.journalLoadMore.replace("{n}", String(plan.remaining));
+    }
+  }
+}
+
+function syncNotice(plan: JournalPlan): void {
+  const hint = $("journalHint");
+  if (!hint) return;
+  hint.replaceChildren();
+
+  if (plan.noMatch) {
+    hint.textContent = I18N.journalNoMatch;
+    hint.hidden = false;
+    return;
+  }
+
+  if (plan.allCollapsed) {
+    // The month headers stay mounted above this line, so the page still shows
+    // what exists — it just isn't open.
+    hint.append(
+      h("span", { text: I18N.journalAllCollapsed }),
+      h("button", {
+        className: "btn btn-compact",
+        attrs: { type: "button", "data-expand-all": "1" },
+        text: I18N.journalExpandAll,
+      }),
+    );
+    hint.hidden = false;
+    return;
+  }
+
+  hint.hidden = true;
 }
 
 export function renderFragments(frags: MemoryFragment[] | undefined): void {
@@ -278,6 +537,67 @@ export function bindJournalEvents(reloadState: () => Promise<void>): void {
     await api("api/fragments", { method: "DELETE" });
     showToast(I18N.msgBufferCleared, "ok");
     await reloadState();
+  });
+
+  // A grouped journal pins its month headers under the pinned app header, so
+  // it needs that header's live height: the bar wraps onto two rows on narrow
+  // panels and its height is not a constant.
+  const header = document.querySelector("header");
+  if (header) {
+    const applyOffset = () => {
+      document.documentElement.style.setProperty(
+        "--journal-sticky-top",
+        `${Math.round(header.getBoundingClientRect().height)}px`,
+      );
+    };
+    applyOffset();
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(applyOffset).observe(header);
+    }
+  }
+
+  const search = $<HTMLInputElement>("journalSearch");
+  search?.addEventListener("input", () => {
+    window.clearTimeout(searchTimer);
+    // Typing is a burst; one repaint per pause keeps a 200-plate archive cheap.
+    searchTimer = window.setTimeout(() => {
+      const text = search.value;
+      if (text === journalQuery.text) return;
+      journalQuery = { ...journalQuery, text };
+      resetWindow();
+      paintJournal();
+    }, 200);
+  });
+
+  $("journalFilters")?.addEventListener("click", (ev) => {
+    const target = ev.target;
+    if (!(target instanceof Element)) return;
+    const chip = target.closest<HTMLElement>("[data-filter]");
+    const filter = (chip?.dataset.filter || "") as JournalFilter;
+    if (!filter || filter === journalQuery.filter) return;
+    journalQuery = { ...journalQuery, filter };
+    resetWindow();
+    paintJournal();
+  });
+
+  $("journalMore")?.addEventListener("click", () => {
+    savePrefs({ ...prefs(), limit: prefs().limit + PAGE_SIZE });
+    paintJournal();
+  });
+
+  $("journalHint")?.addEventListener("click", (ev) => {
+    const target = ev.target;
+    if (!(target instanceof Element) || !target.closest("[data-expand-all]")) return;
+    savePrefs({ ...prefs(), expanded: monthKeys() });
+    paintJournal();
+  });
+
+  $("dreamGrid")?.addEventListener("click", (ev) => {
+    const target = ev.target;
+    if (!(target instanceof Element)) return;
+    const head = target.closest<HTMLElement>("[data-month-toggle]");
+    if (!head) return;
+    toggleMonth(head.dataset.monthToggle || "");
   });
 
   $("dreamGrid")?.addEventListener("click", async (ev) => {

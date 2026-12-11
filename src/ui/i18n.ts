@@ -29,6 +29,23 @@ export interface UiStrings {
   stripRem: string;
   stripToday: string;
 
+  /** Journal search + filter row. Rendered only once the archive is grouped. */
+  journalSearch: string;
+  journalFilterLabel: string;
+  journalFilterAll: string;
+  journalFilterLocal: string;
+  journalFilterPublic: string;
+  journalFilterFailed: string;
+  /** "{shown} / {total}" — matches, then the whole archive. */
+  journalCount: string;
+  journalNoMatch: string;
+  journalAllCollapsed: string;
+  journalExpandAll: string;
+  /** "{n}" plates still outside the load window. */
+  journalLoadMore: string;
+  /** "{n}" plates under a month header. */
+  journalMonthCount: string;
+
   filterLatest: string;
   filterFeatured: string;
   filterEmpathy: string;
@@ -104,6 +121,19 @@ const ZH: UiStrings = {
   retryHint: " · 已连续失败 {n} 次，自动重试正在退避",
   stripRem: "REM",
   stripToday: "今日",
+
+  journalSearch: "搜索梦境、碎片或标本码…",
+  journalFilterLabel: "筛选梦境",
+  journalFilterAll: "全部",
+  journalFilterLocal: "仅本地",
+  journalFilterPublic: "已公开",
+  journalFilterFailed: "上传失败",
+  journalCount: "{shown} / {total}",
+  journalNoMatch: "没有匹配的梦境。换个关键词，或者把筛选切回「全部」。",
+  journalAllCollapsed: "所有月份都已折叠。",
+  journalExpandAll: "展开全部",
+  journalLoadMore: "加载更早的梦（还有 {n} 张）",
+  journalMonthCount: "{n} 张",
 
   filterLatest: "最新",
   filterFeatured: "精选",
@@ -182,6 +212,19 @@ const EN: UiStrings = {
   retryHint: " · {n} failed attempts, backing off",
   stripRem: "REM",
   stripToday: "Today",
+
+  journalSearch: "Search dreams, traces or specimen codes…",
+  journalFilterLabel: "Filter dreams",
+  journalFilterAll: "All",
+  journalFilterLocal: "Local only",
+  journalFilterPublic: "Public",
+  journalFilterFailed: "Failed",
+  journalCount: "{shown} / {total}",
+  journalNoMatch: "No dreams match. Try another keyword, or set the filter back to “All”.",
+  journalAllCollapsed: "Every month is collapsed.",
+  journalExpandAll: "Expand all",
+  journalLoadMore: "Load older dreams ({n} more)",
+  journalMonthCount: "{n} plates",
 
   filterLatest: "Latest",
   filterFeatured: "Featured",
