@@ -68,6 +68,13 @@ body {
      pixel, it never moves relative to the viewport at all. The breathing
      room now lives inside the bar as padding. */
   padding: 0 20px 40px;
+  /* A full-height column gives the archive a stable floor to fill: on first
+     entry its loading plate takes the whole remaining viewport, so the page
+     is already viewport-tall before any card arrives and the swap cannot
+     grow it out from under the reader. */
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
 }
 /* The header is the only way between the three views, and the journal runs
    long enough to lose it — so it stays pinned to the top of the panel and
@@ -384,6 +391,15 @@ button, input, select {
   line-height: 1.5;
   color: var(--danger);
 }
+/* Views are flex children of the full-height wrap. The archive stretches so
+   its first-load placeholder can own every pixel below the toolbar, leaving
+   no short-lived gap that would jump when the real grid replaces it. */
+#view-archive {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
@@ -741,6 +757,16 @@ button, input, select {
   border: 1px dashed var(--line);
   border-radius: 10px;
   color: var(--muted);
+}
+/* On the very first archive visit the grid is empty, so the loading plate is
+   the only content. Fill the stretched view with it instead of leaving a
+   small strip that the incoming cards would suddenly expand into. Once real
+   cards (or the empty state) are present, .empty keeps its natural size. */
+#galleryLoading:not([hidden]) {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* ------------------------------------------------------------------
