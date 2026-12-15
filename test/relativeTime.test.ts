@@ -39,4 +39,13 @@ describe("next REM window countdown", () => {
     expect(formatRelativeWindow(inMs(90 * 60_000), NOW, ZH)).toBe("1 小时 30 分钟后");
     expect(formatRelativeWindow(inMs(26 * 60 * 60_000), NOW, ZH)).toBe("26 小时后");
   });
+
+  test("a hot-reloaded page with stale i18n still renders, never throws", () => {
+    const stale = {} as typeof ZH; // old HTML blob has none of the new keys
+    expect(formatRelativeWindow(inMs(-1_000), NOW, stale)).toBe("window ready");
+    expect(formatRelativeWindow(inMs(10_000), NOW, stale)).toBe("in under 1 min");
+    expect(formatRelativeWindow(inMs(5 * 60_000), NOW, stale)).toBe("in 5 min");
+    expect(formatRelativeWindow(inMs(90 * 60_000), NOW, stale)).toBe("in 1h 30m");
+    expect(formatRelativeWindow(inMs(2 * 60 * 60_000), NOW, stale)).toBe("in 2h");
+  });
 });

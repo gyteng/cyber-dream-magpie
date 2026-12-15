@@ -21,6 +21,25 @@ export interface RelativeWindowStrings {
 }
 
 /**
+ * Last-resort copy for a page whose bundled JS is newer than the i18n blob
+ * baked into its HTML. That happens during hot reload: the process keeps the
+ * old `UI_STRINGS` in memory while `getAppJs()` rebuilds from disk. A missing
+ * key must never take the whole dashboard down — the next full reload fixes
+ * it, and until then the countdown just speaks a little English.
+ */
+const FALLBACK: RelativeWindowStrings = {
+  nextWindowReady: "window ready",
+  nextWindowSoon: "in under 1 min",
+  nextWindowMinutes: "in {n} min",
+  nextWindowHours: "in {h}h {m}m",
+  nextWindowHoursOnly: "in {h}h",
+};
+
+function text(value: string | undefined, fallback: string): string {
+  return typeof value === "string" && value.length > 0 ? value : fallback;
+}
+
+/**
  * Convert an ISO deadline into a short relative hint.
  *
  * Rounds **up** to the next minute: "0 分钟后" reads as broken, while
@@ -38,18 +57,24 @@ export function formatRelativeWindow(
   if (!Number.isFinite(target)) return "";
 
   const diffMs = target - nowMs;
-  if (diffMs <= 0) return s.nextWindowReady;
+  if (diffMs <= 0) return text(s?.nextWindowReady, FALLBACK.nextWindowReady);
 
   const minutes = Math.ceil(diffMs / 60_000);
   // `Math.ceil` keeps 60.001s from reading "1 分钟后" for a full second.
   // Exactly 60s, however, is a real minute — show it as one.
-  if (minutes <= 1 && diffMs < 60_000) return s.nextWindowSoon;
-  if (minutes < 60) return s.nextWindowMinutes.replace("{n}", String(minutes));
+  if (minutes <= 1 && diffMs < 60_000) {
+    return text(s?.nextWindowSoon, FALLBACK.nextWindowSoon);
+  }
+  if (minutes < 60) {
+    return text(s?.nextWindowMinutes, FALLBACK.nextWindowMinutes).replace("{n}", String(minutes));
+  }
 
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  if (rest === 0) return s.nextWindowHoursOnly.replace("{h}", String(hours));
-  return s.nextWindowHours
+  if (rest === 0) {
+    return text(s?.nextWindowHoursOnly, FALLBACK.nextWindowHoursOnly).replace("{h}", String(hours));
+  }
+  return text(s?.nextWindowHours, FALLBACK.nextWindowHours)
     .replace("{h}", String(hours))
     .replace("{m}", String(rest));
 }
