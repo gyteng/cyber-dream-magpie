@@ -69,27 +69,75 @@ export function $<T extends HTMLElement = HTMLElement>(id: string): T | null {
 }
 
 /**
- * Spin a button's reload icon for the life of `task`, without changing the
- * icon's footprint: only `transform` animates, so the horizontal layout never
- * shifts. Nested calls share one spinner via a per-button counter, and it is
- * always released — even if `task` throws.
+ * One full turn of the reload icon, in ms. Keep in sync with the `spin`
+ * animation duration in styles.css. A refresh that finishes faster than this
+ * still spins for a whole revolution, so the feedback is actually visible
+ * instead of flickering for two frames.
+ */
+const RELOAD_SPIN_MIN_MS = 900;
+
+interface ReloadSpinState {
+  pending: number;
+  startedAt: number;
+  stopTimer: number | undefined;
+}
+
+const reloadSpinStates = new WeakMap<HTMLButtonElement, ReloadSpinState>();
+
+/**
+ * Spin a button's reload icon while `task` runs — and always for at least one
+ * full revolution, even when the request comes back almost instantly. Only
+ * `transform` animates, so the icon's footprint (and the button's width) never
+ * changes. Concurrent clicks share one spinner; the minimum is measured from
+ * the first click, so a rapid burst cannot stretch the spin indefinitely.
  */
 export async function withReloadSpin<T>(id: string, task: () => Promise<T>): Promise<T> {
   const btn = $<HTMLButtonElement>(id);
   if (!btn) return task();
-  const pending = Number(btn.dataset.reloadPending || "0");
-  btn.dataset.reloadPending = String(pending + 1);
-  btn.classList.add("is-loading");
-  btn.setAttribute("aria-busy", "true");
+
+  let state = reloadSpinStates.get(btn);
+  if (!state) {
+    state = { pending: 0, startedAt: 0, stopTimer: undefined };
+    reloadSpinStates.set(btn, state);
+  }
+
+  if (state.pending === 0) {
+    // A previous batch may still have a stop timer in flight; cancel it so
+    // this new burst owns when the spinner comes down.
+    if (state.stopTimer !== undefined) {
+      clearTimeout(state.stopTimer);
+      state.stopTimer = undefined;
+    }
+    state.startedAt = Date.now();
+    btn.classList.add("is-loading");
+    btn.setAttribute("aria-busy", "true");
+  }
+  state.pending += 1;
+
+  const stop = () => {
+    state!.pending -= 1;
+    if (state!.pending > 0) return;
+
+    // Hold until the icon has completed at least one revolution. If the task
+    // itself already took longer, bring it down now.
+    const elapsed = Date.now() - state!.startedAt;
+    const remain = Math.max(0, RELOAD_SPIN_MIN_MS - elapsed);
+    const finish = () => {
+      btn.classList.remove("is-loading");
+      btn.setAttribute("aria-busy", "false");
+      state!.stopTimer = undefined;
+    };
+    if (remain === 0) {
+      finish();
+    } else {
+      state!.stopTimer = window.setTimeout(finish, remain);
+    }
+  };
+
   try {
     return await task();
   } finally {
-    const left = Math.max(0, Number(btn.dataset.reloadPending || "1") - 1);
-    btn.dataset.reloadPending = String(left);
-    if (left === 0) {
-      btn.classList.remove("is-loading");
-      btn.setAttribute("aria-busy", "false");
-    }
+    stop();
   }
 }
 
