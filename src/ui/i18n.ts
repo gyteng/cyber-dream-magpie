@@ -24,6 +24,12 @@ export interface UiStrings {
   btnClearFragments: string;
   fragEmpty: string;
   nextHintPrefix: string;
+  /** Relative countdown pieces for the next REM window. */
+  nextWindowReady: string;
+  nextWindowSoon: string;
+  nextWindowMinutes: string;
+  nextWindowHours: string;
+  nextWindowHoursOnly: string;
   retryHint: string;
   /** Narrow console strip: compact labels that sit beside the live values. */
   stripRem: string;
@@ -118,6 +124,11 @@ const ZH: UiStrings = {
   btnClearFragments: "清空缓冲",
   fragEmpty: "当前缓冲区为空。已过滤密钥、路径与原始代码。",
   nextHintPrefix: "下次入梦窗口：",
+  nextWindowReady: "窗口已就绪",
+  nextWindowSoon: "不到 1 分钟",
+  nextWindowMinutes: "{n} 分钟后",
+  nextWindowHours: "{h} 小时 {m} 分钟后",
+  nextWindowHoursOnly: "{h} 小时后",
   retryHint: " · 已连续失败 {n} 次，自动重试正在退避",
   stripRem: "REM",
   stripToday: "今日",
@@ -209,6 +220,11 @@ const EN: UiStrings = {
   btnClearFragments: "Clear Buffer",
   fragEmpty: "The buffer is empty. Keys, paths and raw code are filtered out before anything is stored.",
   nextHintPrefix: "Next REM window: ",
+  nextWindowReady: "window ready",
+  nextWindowSoon: "in under 1 min",
+  nextWindowMinutes: "in {n} min",
+  nextWindowHours: "in {h}h {m}m",
+  nextWindowHoursOnly: "in {h}h",
   retryHint: " · {n} failed attempts, backing off",
   stripRem: "REM",
   stripToday: "Today",

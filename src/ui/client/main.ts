@@ -2,7 +2,7 @@ import { $ } from "./boot.ts";
 import { pollDreaming } from "./dreamState.ts";
 import { bindExternalLinks } from "./external.ts";
 import { bindArchiveEvents, loadGallery } from "./views/archive.ts";
-import { bindJournalEvents, loadState } from "./views/journal.ts";
+import { bindJournalEvents, loadState, tickNextWindow } from "./views/journal.ts";
 import { bindSettingsEvents, loadModels, populateConfig } from "./views/settings.ts";
 
 const params = new URLSearchParams(location.search);
@@ -44,6 +44,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 void reloadState();
+setInterval(tickNextWindow, 1000);
 setInterval(() => {
   if (currentTab === "journal") void reloadState();
 }, 15000);

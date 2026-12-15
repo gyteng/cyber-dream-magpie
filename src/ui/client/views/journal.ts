@@ -1,6 +1,7 @@
 import type { LocalDream, MemoryFragment, PluginConfig } from "../../../types.ts";
 import { api } from "../api.ts";
 import { $, formatLocalClock, formatLocalStamp, h, I18N, type StateResponse, type UploadResponse, withReloadSpin } from "../boot.ts";
+import { formatRelativeWindow } from "../../relativeTime.ts";
 import {
   applyDreaming,
   consumeDreamJustFinished,
@@ -26,6 +27,34 @@ import { readJournalPrefs, writeJournalPrefs, type JournalPrefs } from "./journa
 let lastDreamSignature: string | null = null;
 /** The background error already announced, so polling doesn't re-toast it. */
 let shownStateError = "";
+
+/**
+ * The status poll runs every 15s, but a countdown that only moves every 15s
+ * feels frozen. Keep the last deadline and repaint the relative hint on our
+ * own 1s heartbeat; a new state snapshot simply replaces the deadline.
+ */
+let nextEligibleAt: string | null = null;
+let nextRetryNote = "";
+
+function paintNextHint(): void {
+  const relative = formatRelativeWindow(nextEligibleAt, Date.now(), I18N);
+  const text = (relative ? I18N.nextHintPrefix + relative : "") + nextRetryNote;
+  for (const hintId of ["nextHint", "nextHintStrip"]) {
+    const hint = $(hintId);
+    if (hint) hint.textContent = text;
+  }
+}
+
+/** Exported so the 1s ticker in main.ts can keep the countdown alive. */
+export function tickNextWindow(): void {
+  paintNextHint();
+}
+
+function setNextEligibleAt(iso: string | null, retryNote: string): void {
+  nextEligibleAt = iso;
+  nextRetryNote = retryNote;
+  paintNextHint();
+}
 
 // ---- journal layout state -------------------------------------------
 /** Last list the server handed us; filter changes repaint from here. */
@@ -457,12 +486,10 @@ export async function loadState(
     const retryNote = st.failureStreak
       ? I18N.retryHint.replace("{n}", String(st.failureStreak))
       : "";
-    const nextHintText =
-      (st.nextEligibleAt ? I18N.nextHintPrefix + formatLocalStamp(st.nextEligibleAt) : "") +
-      retryNote;
+    setNextEligibleAt(st.nextEligibleAt, retryNote);
     for (const hintId of ["nextHint", "nextHintStrip"]) {
       const nextHint = $(hintId);
-      if (nextHint) nextHint.textContent = nextHintText;
+      if (nextHint) nextHint.title = st.nextEligibleAt ? formatLocalStamp(st.nextEligibleAt) : "";
     }
     // The narrow strip mirrors only the two signals that change as events:
     // the REM state and today's quota. Trace counts and archive mode are
