@@ -1,6 +1,6 @@
 import type { LocalDream, MemoryFragment, PluginConfig } from "../../../types.ts";
 import { api } from "../api.ts";
-import { $, formatLocalClock, formatLocalStamp, h, I18N, type StateResponse, type UploadResponse } from "../boot.ts";
+import { $, formatLocalClock, formatLocalStamp, h, I18N, type StateResponse, type UploadResponse, withReloadSpin } from "../boot.ts";
 import {
   applyDreaming,
   consumeDreamJustFinished,
@@ -530,7 +530,7 @@ export function bindJournalEvents(reloadState: () => Promise<void>): void {
   }
 
   for (const btnId of ["btnRefresh", "btnRefreshStrip"]) {
-    $(btnId)?.addEventListener("click", () => void reloadState());
+    $(btnId)?.addEventListener("click", () => void withReloadSpin(btnId, reloadState));
   }
 
   $("btnClearFragments")?.addEventListener("click", async () => {

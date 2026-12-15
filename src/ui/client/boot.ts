@@ -68,6 +68,31 @@ export function $<T extends HTMLElement = HTMLElement>(id: string): T | null {
   return document.getElementById(id) as T | null;
 }
 
+/**
+ * Spin a button's reload icon for the life of `task`, without changing the
+ * icon's footprint: only `transform` animates, so the horizontal layout never
+ * shifts. Nested calls share one spinner via a per-button counter, and it is
+ * always released — even if `task` throws.
+ */
+export async function withReloadSpin<T>(id: string, task: () => Promise<T>): Promise<T> {
+  const btn = $<HTMLButtonElement>(id);
+  if (!btn) return task();
+  const pending = Number(btn.dataset.reloadPending || "0");
+  btn.dataset.reloadPending = String(pending + 1);
+  btn.classList.add("is-loading");
+  btn.setAttribute("aria-busy", "true");
+  try {
+    return await task();
+  } finally {
+    const left = Math.max(0, Number(btn.dataset.reloadPending || "1") - 1);
+    btn.dataset.reloadPending = String(left);
+    if (left === 0) {
+      btn.classList.remove("is-loading");
+      btn.setAttribute("aria-busy", "false");
+    }
+  }
+}
+
 export type Child = Node | string | number | false | null | undefined;
 
 export interface ElementProps {

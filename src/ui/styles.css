@@ -335,8 +335,20 @@ button, input, select {
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
+/* The glyph owns a fixed square box; the animation only touches transform,
+   so the button's horizontal footprint never changes while it spins. */
 .reload-icon {
   display: inline-block;
+  flex: 0 0 auto;
+  /* A square box: rotating it keeps the same silhouette width at every
+     angle, so neither layout nor the eye sees the button grow sideways. */
+  width: 16px;
+  height: 16px;
+  line-height: 16px;
+  text-align: center;
+  transform-origin: 50% 50%;
+  backface-visibility: hidden;
+  will-change: transform;
 }
 .btn.is-loading .reload-icon {
   animation: spin 0.9s linear infinite;
@@ -1001,6 +1013,7 @@ button, input, select {
   .rem-pill::before,
   .stat.is-dreaming .stat-val::before,
   .btn.is-dreaming .rem-spin,
+  .btn.is-loading .reload-icon,
   .card.born {
     animation: none !important;
   }

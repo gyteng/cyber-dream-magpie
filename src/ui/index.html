@@ -49,7 +49,7 @@
           </div>
           <div class="strip-actions">
             <button class="btn btn-primary btn-compact" id="btnDreamNowStrip" aria-busy="false"><span class="rem-spin" aria-hidden="true"></span><span class="btn-dream-label">{{t.btnDreamNow}}</span></button>
-            <button class="btn btn-compact" id="btnRefreshStrip">{{t.btnRefresh}}</button>
+            <button class="btn btn-compact" id="btnRefreshStrip" aria-busy="false"><span class="reload-icon" aria-hidden="true">↻</span><span class="btn-refresh-label">{{t.btnRefresh}}</span></button>
           </div>
           <span class="meta strip-hint" id="nextHintStrip"></span>
         </div>
@@ -76,7 +76,7 @@
         <div class="toolbar">
           <div class="toolbar-left">
             <button class="btn btn-primary" id="btnDreamNow" aria-busy="false"><span class="rem-spin" aria-hidden="true"></span><span class="btn-dream-label">{{t.btnDreamNow}}</span></button>
-            <button class="btn" id="btnRefresh">{{t.btnRefresh}}</button>
+            <button class="btn" id="btnRefresh" aria-busy="false"><span class="reload-icon" aria-hidden="true">↻</span><span class="btn-refresh-label">{{t.btnRefresh}}</span></button>
           </div>
           <div class="toolbar-right">
             <span class="meta" id="nextHint"></span>
@@ -188,7 +188,7 @@
 
         <div class="toolbar" style="margin-top:16px;margin-bottom:0;">
           <button class="btn btn-primary" id="btnSaveConfig">{{t.btnSaveConfig}}</button>
-          <button class="btn" id="btnRefreshModels">{{t.btnRefreshModels}}</button>
+          <button class="btn" id="btnRefreshModels" aria-busy="false"><span class="reload-icon" aria-hidden="true">↻</span><span class="btn-refresh-label">{{t.btnRefreshModels}}</span></button>
         </div>
         <div class="field-error" id="settingsError" hidden></div>
       </div>

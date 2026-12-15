@@ -1,6 +1,6 @@
 import type { PluginConfig } from "../../../types.ts";
 import { api } from "../api.ts";
-import { $, h, I18N, SENSITIVITY_PRESETS, type ModelsResponse } from "../boot.ts";
+import { $, h, I18N, SENSITIVITY_PRESETS, type ModelsResponse, withReloadSpin } from "../boot.ts";
 import { saySaved, showToast } from "../toast.ts";
 
 function sensitivityOf(cfg: PluginConfig): string {
@@ -83,7 +83,7 @@ export async function loadModels(): Promise<void> {
 
 export function bindSettingsEvents(reloadState: () => Promise<void>): void {
   $("btnRefreshModels")?.addEventListener("click", () => {
-    void loadModels();
+    void withReloadSpin("btnRefreshModels", loadModels);
   });
 
   $("btnSaveConfig")?.addEventListener("click", async () => {
